@@ -1,0 +1,114 @@
+:root {
+  --bg: #0f1117;
+  --surf: #181c27;
+  --surf2: #1f2438;
+  --accent: #f0a500;
+  --ok: #00c896;
+  --err: #ff4a4a;
+  --text: #e8ecf5;
+  --muted: #7a84a0;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  background: var(--surf);
+  padding: 16px;
+  text-align: center;
+  border-bottom: 3px solid var(--accent);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+h1 {
+  font-size: 1.5rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+main {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.status {
+  background: var(--surf);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 14px;
+  text-align: center;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+input[type="file"] {
+  width: 100%;
+  padding: 12px;
+  background: var(--surf2);
+  color: var(--text);
+  border: 2px dashed var(--muted);
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+
+select, input[type="text"] {
+  width: 100%;
+  padding: 14px;
+  background: var(--surf2);
+  color: var(--text);
+  border: 1px solid #444;
+  border-radius: 10px;
+  font-size: 1.05rem;
+  margin: 8px 0;
+}
+
+button {
+  background: var(--accent);
+  color: #000;
+  border: none;
+  padding: 16px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  border-radius: 12px;
+  width: 100%;
+  margin-top: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+button:active {
+  transform: scale(0.97);
+  background: #ffcc33;
+}
+
+.scan-result {
+  margin: 20px 0;
+  padding: 16px;
+  border-radius: 12px;
+  font-size: 1.2rem;
+  min-height: 80px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.ok { background: rgba(0, 200, 150, 0.15); border: 2px solid var(--ok); color: var(--ok); }
+.err { background: rgba(255, 74, 74, 0.15); border: 2px solid var(--err); color: var(--err); }
+
+.hidden { display: none !important; }

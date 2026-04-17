@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>TomScanner</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#f0a500">
+  
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <header>
+    <h1>TomScanner</h1>
+    <p>Spunta Colli - Carico</p>
+  </header>
+
+  <main>
+    <div id="status" class="status">Carica il file Excel per iniziare</div>
+
+    <!-- Sezione Caricamento Excel -->
+    <input type="file" id="excelInput" accept=".xlsx,.xls">
+
+    <!-- Sezione Selezione Cliente e Ordine -->
+    <div id="clientSection" class="hidden">
+      <label>Cliente:</label>
+      <select id="clientSelect"></select>
+
+      <label>Codice Ordine:</label>
+      <select id="orderSelect"></select>
+
+      <button id="startSessionBtn">AVVIA SESSIONE</button>
+    </div>
+
+    <!-- Sezione Scansione -->
+    <div id="scanSection" class="hidden">
+      <div id="sessionInfo" class="status"></div>
+      
+      <input type="text" id="scanInput" placeholder="Scansiona il codice collo..." autofocus>
+      
+      <div id="scanResult" class="scan-result"></div>
+
+      <button id="endSessionBtn">TERMINA SESSIONE</button>
+    </div>
+  </main>
+
+  <script type="module">
+    import { parseBarcode } from './js/barcode-parser.js';
+
+    let clientsData = {};
+    let currentClient = null;
+    let currentOrder = null;
+
+    // ====================== CARICAMENTO EXCEL ======================
+    document.getElementById('excelInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      try {
+        const XLSX = await import('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+        const reader = new FileReader();
+
+        reader.onload = function(event) {
+          const data = new Uint8Array(event.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet);
+
+          clientsData = processExcel(rows);
+          populateClients();
+          
+          document.getElementById('status').textContent = `✅ Excel caricato (${Object.keys(clientsData).length} clienti)`;
+          document.getElementById('clientSection').classList.remove('hidden');
+        };
+
+        reader.readAsArrayBuffer(file);
+      } catch (err) {
+        document.getElementById('status').innerHTML = `<span style="color:red">Errore nel caricamento Excel</span>`;
+      }
+    });
+
+    function processExcel(rows) {
+      const data = {};
+      rows.forEach(row => {
+        const clientName = String(row['Cliente'] || row['cliente'] || '').trim();
+        const orderNum   = String(row['Ordine'] || row['Codice'] || row['numero di scarico'] || '').trim();
+        const totalColli = parseInt(row['Colli'] || row['totale colli'] || row['Colli Totali'] || 0);
+
+        if (clientName && orderNum && totalColli > 0) {
+          if (!data[clientName]) data[clientName] = {};
+          data[clientName][orderNum] = {
+            total: totalColli,
+            scanned: new Set()
+          };
+        }
+      });
+      return data;
+    }
+
+    function populateClients() {
+      const select = document.getElementById('clientSelect');
+      select.innerHTML = '<option value="">-- Seleziona Cliente --</option>';
+
+      Object.keys(clientsData).sort().forEach(client => {
+        const opt = document.createElement('option');
+        opt.value = client;
+        opt.textContent = client;
+        select.appendChild(opt);
+      });
+    }
+
+    // ====================== SELEZIONE CLIENTE ======================
+    document.getElementById('clientSelect').addEventListener('change', (e) => {
+      currentClient = e.target.value;
+      if (!currentClient) return;
+
+      const orderSelect = document.getElementById('orderSelect');
+      orderSelect.innerHTML = '<option value="">-- Seleziona Codice Ordine --</option>';
+
+      Object.keys(clientsData[currentClient]).forEach(order => {
+        const opt = document.createElement('option');
+        opt.value = order;
+        opt.textContent = order;
+        orderSelect.appendChild(opt);
+      });
+    });
+
+    // ====================== AVVIO SESSIONE ======================
+    document.getElementById('startSessionBtn').addEventListener('click', () => {
+      currentOrder = document.getElementById('orderSelect').value;
+
+      if (!currentClient || !currentOrder) {
+        alert("Seleziona prima un cliente e un codice ordine");
+        return;
+      }
+
+      document.getElementById('clientSection').classList.add('hidden');
+      document.getElementById('scanSection').classList.remove('hidden');
+
+      document.getElementById('sessionInfo').innerHTML = `
+        Cliente: <strong>${currentClient}</strong><br>
+        Ordine: <strong>${currentOrder}</strong>
+      `;
+    });
+
+    // ====================== SCANSIONE ======================
+    const scanInput = document.getElementById('scanInput');
+    const scanResult = document.getElementById('scanResult');
+
+    scanInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        const result = parseBarcode(scanInput.value);
+        handleScan(result);
+        scanInput.value = '';
+        scanInput.focus();
+      }
+    });
+
+    function handleScan(result) {
+      if (!result || !result.success) {
+        scanResult.className = 'scan-result err';
+        scanResult.textContent = "❌ Codice non riconosciuto";
+        return;
+      }
+
+      if (result.orderNum !== currentOrder) {
+        scanResult.className = 'scan-result err';
+        scanResult.textContent = `⚠️ Questo codice appartiene a un altro ordine (${result.orderNum})`;
+        return;
+      }
+
+      const orderData = clientsData[currentClient][currentOrder];
+
+      if (result.collarNum) {
+        if (orderData.scanned.has(result.collarNum)) {
+          scanResult.className = 'scan-result err';
+          scanResult.textContent = `⚠️ Collo ${result.collarNum} già scansionato`;
+        } else {
+          orderData.scanned.add(result.collarNum);
+          scanResult.className = 'scan-result ok';
+          scanResult.textContent = `✅ Collo ${result.collarNum} / ${orderData.total} registrato`;
+        }
+      } else {
+        scanResult.className = 'scan-result ok';
+        scanResult.textContent = `✅ Ordine ${result.orderNum} riconosciuto`;
+      }
+    }
+
+    // Termina sessione
+    document.getElementById('endSessionBtn').addEventListener('click', () => {
+      if (confirm("Vuoi terminare la sessione corrente?")) {
+        document.getElementById('scanSection').classList.add('hidden');
+        document.getElementById('clientSection').classList.remove('hidden');
+        scanResult.textContent = '';
+      }
+    });
+
+  </script>
+</body>
+</html>
