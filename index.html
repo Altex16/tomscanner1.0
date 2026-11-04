@@ -709,7 +709,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
       <div id="syncLeaveSection" style="display:none">
         <button class="btn-sync leave" onclick="syncLeave()">✕ DISCONNETTI</button>
       </div>
-      <div class="sync-log" id="syncLog">In attesa...</div>
+      <div class="sync-log" id="syncLog">In attesa... (app v7)</div>
     </div>
   </div>
 </div>
@@ -1769,7 +1769,6 @@ loadPiano();
     const no=Object.values(S.clients).reduce((a,c)=>a+Object.keys(c.orders).length,0);
     document.getElementById('topSub').textContent=`${nc} clienti · ${no} ordini · ${totColli()} colli`;
     renderAll();populateSelects();updateSessionUI();updateReportStats();updateSaveInfo();
-    restoreSyncSession();
   const banner=document.getElementById('restoreBanner');
     const date=typeof savedAt==='string'?new Date(savedAt).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'';
     document.getElementById('restoreMsg').textContent=`✅ Progressi ripristinati${date?' ('+date+')':''}`;
@@ -2036,25 +2035,45 @@ function syncCreate() {
   if (!S.clients || !Object.keys(S.clients).length) { showToast('⚠️ Carica prima la lista Excel', 'err'); return; }
 
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  syncSessionId = code;
-  syncIsHost = true;
+  let payload;
+  try { payload = { state: serializeS(), createdAt: Date.now(), host: true }; }
+  catch (e) { syncFail('Errore preparazione dati', e); return; }
 
-  // Salva stato su Firebase
+  setSyncUI('syncing');
+  syncLog('⏳ Creazione sessione ' + code + '...', 'info');
   const ref = fbDb.ref('sessions/' + code);
-  ref.set({ state: serializeS(), createdAt: Date.now(), host: true })
-    .then(() => {
-      syncLog('✅ Sessione creata: ' + code, 'ok');
-      setSyncUI('connected');
-      showToast('📡 Sessione ' + code + ' creata', 'ok');
-      showSyncCode(code);
-      startSyncListener(code);
-      saveSyncSession(code, true);
-      // Auto-cancella sessione Firebase dopo 12 ore
-      ref.child('createdAt').once('value').then(() => {
-        setTimeout(() => { if (syncSessionId === code) syncLeave(); }, 12 * 3600 * 1000);
-      });
-    })
-    .catch(e => { syncLog('❌ Errore creazione: ' + e.message, 'err'); syncSessionId = null; });
+  let p;
+  try { p = ref.set(payload); }
+  catch (e) { syncFail('Errore creazione', e); setSyncUI('disconnected'); return; }
+  const slow = setTimeout(() => syncLog('⏳ Nessuna risposta dal server dopo 12s: controlla la connessione internet e le Regole del database Firebase', 'err'), 12000);
+
+  p.then(() => {
+    clearTimeout(slow);
+    syncSessionId = code;      // impostato SOLO dopo conferma di Firebase
+    syncIsHost = true;
+    syncLog('✅ Sessione creata: ' + code, 'ok');
+    setSyncUI('connected');
+    showToast('📡 Sessione ' + code + ' creata', 'ok');
+    showSyncCode(code);
+    startSyncListener(code);
+    saveSyncSession(code, true);
+    // Auto-chiusura sessione dopo 12 ore
+    setTimeout(() => { if (syncSessionId === code) syncLeave(); }, 12 * 3600 * 1000);
+  }, e => {
+    clearTimeout(slow);
+    syncSessionId = null; syncIsHost = false;
+    syncFail('Errore creazione', e); setSyncUI('disconnected');
+  });
+}
+
+// Errore sync sempre visibile (log pagina SYNC + toast)
+function syncFail(prefix, e) {
+  const msg = (e && e.message) ? e.message : String(e);
+  let hint = '';
+  if ((e && e.code === 'PERMISSION_DENIED') || /permission[_ ]denied/i.test(msg))
+    hint = ' — accesso negato dalle Regole del database Firebase (scheda Regole)';
+  syncLog('❌ ' + prefix + ': ' + escH(msg) + hint, 'err');
+  showToast('❌ Sync: ' + prefix, 'err');
 }
 
 // ── UNISCITI a sessione ──────────────────────────────────────────────────────
@@ -2081,9 +2100,9 @@ function syncJoin() {
       showToast('🔗 Connesso alla sessione ' + code, 'ok');
       startSyncListener(code);
       saveSyncSession(code, false);
-      saveState();
+      _origSaveState();
     })
-    .catch(e => { syncLog('❌ Errore connessione: ' + e.message, 'err'); setSyncUI('disconnected'); });
+    .catch(e => { syncFail('Errore connessione', e); setSyncUI('disconnected'); });
 }
 
 // ── DISCONNETTI ──────────────────────────────────────────────────────────────
@@ -2108,11 +2127,13 @@ function syncPush() {
   clearTimeout(syncPushTimer);
   syncPushTimer = setTimeout(() => {
     setSyncUI('syncing');
-    syncIgnoreNext = true;
-    fbDb.ref('sessions/' + syncSessionId + '/state')
-      .set(serializeS())
-      .then(() => setSyncUI('connected'))
-      .catch(e => { syncLog('⚠️ Errore push: ' + e.message, 'err'); setSyncUI('connected'); });
+    syncIgnoreNext = true;   // l'evento locale generato da questa scrittura va ignorato
+    try {
+      fbDb.ref('sessions/' + syncSessionId + '/state')
+        .set(serializeS())
+        .then(() => { syncIgnoreNext = false; setSyncUI('connected'); },
+              e => { syncIgnoreNext = false; syncFail('Errore invio dati', e); setSyncUI('connected'); });
+    } catch (e) { syncIgnoreNext = false; syncFail('Errore invio dati', e); setSyncUI('connected'); }
   }, 1000);
 }
 
@@ -2126,38 +2147,45 @@ function startSyncListener(code) {
     const data = snap.val();
     if (!data) return;
     deserializeS(data);
-    renderAll(); populateSelects(); updateSessionUI(); updateReportStats(); saveState();
+    renderAll(); populateSelects(); updateSessionUI(); updateReportStats(); _origSaveState();
     syncLog('🔄 Dati aggiornati da altro dispositivo', 'info');
     showToast('🔄 Sync ricevuto', 'ok');
   });
 }
 
 // ── SERIALIZZA / DESERIALIZZA stato ─────────────────────────────────────────
+// Firebase vieta  . $ # [ ] /  nelle chiavi (es. "A.COR S.r.l."): le codifico come %XX
+function fbEnc(k) { return String(k).replace(/[%.$#\[\]\/]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')); }
+function fbDec(k) { return String(k).replace(/%([0-9A-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))); }
+function fbArr(v) { return Array.isArray(v) ? v : (v && typeof v === 'object' ? Object.values(v) : []); }
+
 function serializeS() {
-  const out = { clients: {}, paused: S.paused, filter: S.filter,
-    sess: { active: SESS.active, client: SESS.client, order: SESS.order } };
+  const out = { clients: {}, paused: {}, filter: S.filter || 'all',
+    sess: { active: !!SESS.active, client: SESS.client ?? null, order: SESS.order ?? null } };
   for (const [cn, cd] of Object.entries(S.clients)) {
-    out.clients[cn] = { orders: {} };
+    const ck = fbEnc(cn);
+    out.clients[ck] = { orders: {} };
     for (const [on, od] of Object.entries(cd.orders))
-      out.clients[cn].orders[on] = { total: od.total, scanned: [...od.scanned], nd: [...(od.nd||[])], desc: od.desc };
+      out.clients[ck].orders[fbEnc(on)] = { total: od.total, scanned: [...od.scanned], nd: [...(od.nd || [])], desc: od.desc ?? '' };
   }
+  for (const [on, pd] of Object.entries(S.paused || {}))
+    out.paused[fbEnc(on)] = { clientName: pd.clientName ?? '', missing: [...(pd.missing || [])] };
   return out;
 }
 function deserializeS(data) {
   if (!data || !data.clients) return;
   S.clients = {};
-  for (const [cn, cd] of Object.entries(data.clients)) {
+  for (const [ck, cd] of Object.entries(data.clients)) {
+    const cn = fbDec(ck);
     S.clients[cn] = { orders: {} };
-    for (const [on, od] of Object.entries(cd.orders))
-      S.clients[cn].orders[on] = { total: od.total, scanned: new Set(od.scanned || []), nd: new Set(od.nd || []), desc: od.desc || '' };
+    for (const [ok, od] of Object.entries(cd.orders || {}))
+      S.clients[cn].orders[fbDec(ok)] = { total: od.total, scanned: new Set(fbArr(od.scanned)), nd: new Set(fbArr(od.nd)), desc: od.desc || '' };
   }
-  S.paused = data.paused || {};
-  S.filter  = data.filter  || 'all';
-  if (data.sess?.active) {
-    SESS.active = data.sess.active;
-    SESS.client = data.sess.client;
-    SESS.order  = data.sess.order;
-  }
+  S.paused = {};
+  for (const [ok, pd] of Object.entries(data.paused || {}))
+    S.paused[fbDec(ok)] = { clientName: pd.clientName || '', missing: fbArr(pd.missing) };
+  S.filter = data.filter || 'all';
+  // NB: la sessione attiva (SESS) è personale di ogni telefono e NON viene più sincronizzata
 }
 
 // ── UI SYNC ──────────────────────────────────────────────────────────────────
@@ -2263,7 +2291,7 @@ function restoreSyncSession() {
         } else {
           // Client: scarica stato aggiornato
           deserializeS(snap.val());
-          renderAll(); populateSelects(); updateSessionUI(); saveState();
+          renderAll(); populateSelects(); updateSessionUI(); _origSaveState();
           setSyncUI('connected');
           startSyncListener(code);
           syncLog('✅ Sessione client ripristinata: ' + code, 'ok');
@@ -2273,7 +2301,7 @@ function restoreSyncSession() {
         clearSyncSession(); setSyncUI('disconnected');
         syncLog('⚠️ Errore ripristino sessione: ' + e.message, 'err');
       });
-  } catch(e) {}
+  } catch(e) { syncLog('⚠️ Ripristino sessione: ' + escH(e.message), 'err'); }
 }
 
 // ── Intercetta saveState per fare anche syncPush ─────────────────────────────
@@ -2282,6 +2310,9 @@ saveState = function() {
   _origSaveState();
   if (syncSessionId) syncPush();
 };
+
+// Ripristino sessione sync: qui (e non nell'init) perché ora fbApp/fbDb/_origSaveState esistono
+if (Object.keys(S.clients).length) restoreSyncSession();
 
 
 window.addEventListener('beforeunload',()=>stopCamera());

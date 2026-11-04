@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scanner-carico-v6';
+const CACHE_NAME = 'scanner-carico-v7';
 
 const ASSETS = [
   '/Scanner-android-per-Carico-Tom/',
