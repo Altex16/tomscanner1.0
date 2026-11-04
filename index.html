@@ -1,201 +1,2300 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>TomScanner</title>
-  <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#f0a500">
-  
-  <link rel="stylesheet" href="css/style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Scanner Carico</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f0a500">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Scanner Carico">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap');
+
+:root {
+  --bg:#0f1117; --surf:#181c27; --surf2:#1f2438; --border:#2a3050;
+  --acc:#f0a500; --ok:#00c896; --err:#ff4a4a; --warn:#ff8c00;
+  --pause:#a78bfa; --cam:#38bdf8; --text:#e8ecf5; --muted:#7a84a0;
+  --safe: env(safe-area-inset-bottom, 0px);
+  --hdr: 56px;
+  --nav: 64px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;}
+
+/* ══ TOP BAR ══ */
+.topbar{
+  position:fixed;top:0;left:0;right:0;height:var(--hdr);
+  background:var(--surf);border-bottom:2px solid var(--acc);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 16px;z-index:300;
+}
+.topbar-left{display:flex;flex-direction:column;gap:1px;}
+.topbar h1{font-family:'IBM Plex Mono',monospace;font-size:.9rem;font-weight:700;color:var(--acc);letter-spacing:.06em;}
+.topbar h1 span{color:var(--text);}
+.topbar-sub{font-family:'IBM Plex Mono',monospace;font-size:.6rem;color:var(--muted);letter-spacing:.08em;}
+.topbar-right{display:flex;gap:8px;align-items:center;}
+.hbadge{font-family:'IBM Plex Mono',monospace;font-size:.62rem;background:var(--surf2);border:1px solid var(--border);border-radius:5px;padding:3px 7px;color:var(--muted);}
+.hbadge b{color:var(--text);}
+.hbadge.hp b{color:var(--pause);}
+
+/* ══ BOTTOM NAV ══ */
+.bottom-nav{
+  position:fixed;bottom:0;left:0;right:0;
+  height:calc(var(--nav) + var(--safe));
+  padding-bottom:var(--safe);
+  background:var(--surf);border-top:1px solid var(--border);
+  display:flex;z-index:300;
+}
+.nav-btn{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;border:none;background:none;color:var(--muted);
+  font-family:'IBM Plex Mono',monospace;font-size:.58rem;letter-spacing:.04em;
+  cursor:pointer;transition:all .2s;padding:8px 4px;
+}
+.nav-btn .nav-icon{font-size:1.3rem;line-height:1;}
+.nav-btn.active{color:var(--acc);}
+.nav-btn.active .nav-icon{filter:drop-shadow(0 0 6px var(--acc));}
+
+/* ══ PAGES ══ */
+.page{
+  position:fixed;top:var(--hdr);left:0;right:0;
+  bottom:calc(var(--nav) + var(--safe));
+  overflow-y:auto;overflow-x:hidden;
+  display:none;
+  -webkit-overflow-scrolling:touch;
+}
+.page.active{display:block;}
+.page::-webkit-scrollbar{display:none;}
+
+/* ══ PAGE: SCAN ══ */
+#page-scan{background:var(--bg);}
+.scan-page-inner{padding:12px 14px;display:flex;flex-direction:column;gap:10px;}
+
+/* Session bar */
+.session-bar{
+  background:var(--surf);border:1px solid var(--border);
+  border-radius:10px;padding:12px 14px;
+}
+.session-bar.active{border-color:var(--ok);background:rgba(0,200,150,.05);}
+.session-bar.inactive{border-color:var(--warn);}
+.sb-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+.sb-label{font-family:'IBM Plex Mono',monospace;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+.sb-end{font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--err);background:none;border:1px solid var(--err);border-radius:4px;padding:3px 8px;cursor:pointer;}
+.sb-selects{display:flex;flex-direction:column;gap:6px;}
+.sb-select{
+  width:100%;background:var(--surf2);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;color:var(--text);
+  font-family:'IBM Plex Sans',sans-serif;font-size:.85rem;outline:none;
+}
+.sb-select:focus{border-color:var(--acc);}
+.sb-select:disabled{opacity:.4;}
+.btn-start-sess{
+  width:100%;margin-top:8px;padding:13px;
+  background:var(--ok);color:#000;border:none;border-radius:10px;
+  font-family:'IBM Plex Mono',monospace;font-size:.82rem;font-weight:700;
+  cursor:pointer;letter-spacing:.05em;
+}
+.btn-pause-sess{
+  width:100%;margin-top:6px;padding:11px;
+  background:none;color:var(--pause);border:1px solid rgba(167,139,250,.4);
+  border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;
+  cursor:pointer;letter-spacing:.04em;transition:background .2s;
+}
+.btn-pause-sess:active{background:rgba(167,139,250,.15);}
+.sb-active-info{display:flex;flex-direction:column;gap:4px;}
+.sb-client{font-weight:700;font-size:1rem;color:var(--ok);}
+.sb-order{font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:var(--acc);}
+.sb-prog{font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--muted);}
+.sb-progbar{height:5px;background:var(--surf2);border-radius:3px;margin-top:6px;overflow:hidden;}
+.sb-progfill{height:100%;background:linear-gradient(90deg,var(--acc),var(--ok));border-radius:3px;transition:width .4s;}
+
+/* Input tabs */
+.input-card{background:var(--surf);border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.input-tabs{display:flex;border-bottom:1px solid var(--border);}
+.itab{
+  flex:1;padding:11px 6px;text-align:center;
+  font-family:'IBM Plex Mono',monospace;font-size:.65rem;letter-spacing:.04em;
+  border:none;background:var(--surf2);color:var(--muted);cursor:pointer;
+  transition:all .2s;line-height:1.3;
+}
+.itab.active{background:var(--acc);color:#000;font-weight:700;}
+.itab.cam-itab.active{background:var(--cam);color:#000;}
+.imode{display:none;padding:14px;}
+.imode.active{display:block;}
+
+/* Scanner input */
+.scan-input-wrap{position:relative;}
+.scan-input-wrap input{
+  width:100%;background:var(--surf2);border:2px solid var(--border);
+  border-radius:10px;padding:14px 14px 14px 44px;
+  color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:1rem;
+  outline:none;transition:all .2s;
+}
+.scan-input-wrap input:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(240,165,0,.15);}
+.scan-input-wrap input.fok{border-color:var(--ok)!important;background:rgba(0,200,150,.08)!important;}
+.scan-input-wrap input.ferr{border-color:var(--err)!important;background:rgba(255,74,74,.08)!important;}
+.scan-ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:1rem;opacity:.4;}
+.scan-hint{font-family:'IBM Plex Mono',monospace;font-size:.65rem;color:var(--muted);margin-top:6px;text-align:center;}
+
+/* Manual input */
+.man-row{display:grid;grid-template-columns:1fr 72px 72px;gap:6px;margin-bottom:8px;}
+.man-row input{
+  background:var(--surf2);border:1px solid var(--border);border-radius:8px;
+  padding:12px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;
+  font-size:.88rem;outline:none;width:100%;
+}
+.man-row input:focus{border-color:var(--acc);}
+.man-row input::placeholder{color:var(--muted);font-size:.65rem;}
+.btn-man{
+  width:100%;padding:13px;background:var(--acc);color:#000;
+  border:none;border-radius:10px;font-family:'IBM Plex Mono',monospace;
+  font-size:.82rem;font-weight:700;cursor:pointer;
+}
+
+/* Camera */
+.cam-wrap{position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3;}
+#camVideo{width:100%;height:100%;object-fit:cover;display:block;}
+.cam-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+.cam-frame{width:60%;aspect-ratio:1;border:2px solid var(--cam);border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.5);position:relative;}
+.cam-frame::before,.cam-frame::after{content:'';position:absolute;width:20px;height:20px;border-color:var(--cam);border-style:solid;border-width:0;}
+.cam-frame::before{top:-2px;left:-2px;border-top-width:3px;border-left-width:3px;border-radius:3px 0 0 0;}
+.cam-frame::after{bottom:-2px;right:-2px;border-bottom-width:3px;border-right-width:3px;border-radius:0 0 3px 0;}
+.cam-line{position:absolute;left:4%;right:4%;height:2px;background:linear-gradient(90deg,transparent,var(--cam),transparent);animation:scanLine 2s ease-in-out infinite;}
+@keyframes scanLine{0%,100%{top:10%}50%{top:90%}}
+.cam-sbar{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);padding:8px 10px;font-family:'IBM Plex Mono',monospace;font-size:.7rem;text-align:center;}
+.cam-sbar.s{color:var(--muted);}.cam-sbar.f{color:var(--ok);}.cam-sbar.e{color:var(--err);}
+.cam-flash{position:absolute;inset:0;opacity:0;pointer-events:none;border-radius:10px;transition:opacity .12s;}
+.cam-flash.ok{background:rgba(0,200,150,.3);opacity:1;}
+.cam-flash.err{background:rgba(255,74,74,.3);opacity:1;}
+.cam-cd{position:absolute;top:0;left:0;height:3px;background:var(--ok);}
+.cam-btns{display:flex;gap:8px;margin-top:8px;}
+.btn-cam-start{flex:1;padding:13px;background:var(--cam);color:#000;border:none;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;cursor:pointer;}
+.btn-cam-stop{padding:13px 16px;background:var(--surf2);color:var(--muted);border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;cursor:pointer;}
+.btn-cam-flip{padding:13px 14px;background:var(--surf2);color:var(--muted);border:1px solid var(--border);border-radius:10px;font-size:1rem;cursor:pointer;}
+.btn-cam-torch{padding:13px 14px;background:var(--surf2);color:var(--muted);border:1px solid var(--border);border-radius:10px;font-size:1rem;cursor:pointer;transition:all .2s;}
+.btn-cam-torch.on{background:rgba(240,165,0,.15);border-color:var(--acc);}
+.ric-cam-sbar{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.75);padding:8px 10px;font-family:'IBM Plex Mono',monospace;font-size:.7rem;text-align:center;}
+.ric-cam-sbar.s{color:var(--muted);}.ric-cam-sbar.f{color:var(--ok);}.ric-cam-sbar.e{color:var(--err);}
+
+/* Status */
+.scan-status{
+  background:var(--surf);border:1px solid var(--border);border-radius:10px;
+  padding:12px 14px;font-family:'IBM Plex Mono',monospace;font-size:.76rem;
+  min-height:48px;line-height:1.5;color:var(--muted);transition:all .3s;
+}
+.scan-status.ok{border-color:var(--ok);color:var(--ok);background:rgba(0,200,150,.05);}
+.scan-status.err{border-color:var(--err);color:var(--err);background:rgba(255,74,74,.05);}
+.scan-status.warn{border-color:var(--warn);color:var(--warn);background:rgba(255,140,0,.05);}
+
+/* Audio btn */
+.audio-row{display:flex;align-items:center;justify-content:space-between;}
+.audio-btn{
+  display:flex;align-items:center;gap:6px;
+  font-family:'IBM Plex Mono',monospace;font-size:.68rem;
+  padding:8px 12px;border-radius:8px;border:1px solid var(--border);
+  background:var(--surf2);color:var(--muted);cursor:pointer;transition:all .2s;
+}
+.audio-btn.on{border-color:var(--ok);color:var(--ok);}
+.adot{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+.audio-btn.on .adot{background:var(--ok);}
+
+/* Multiscansione toggle */
+.multi-btn{
+  display:flex;align-items:center;gap:6px;
+  font-family:'IBM Plex Mono',monospace;font-size:.68rem;
+  padding:8px 12px;border-radius:8px;border:1px solid var(--border);
+  background:var(--surf2);color:var(--muted);cursor:pointer;transition:all .2s;
+}
+.multi-btn.on{border-color:var(--acc);color:var(--acc);}
+.mdot{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+.multi-btn.on .mdot{background:var(--acc);}
+
+/* ══ PAGE: ORDINI ══ */
+#page-ordini{background:var(--bg);}
+.ordini-inner{padding:12px 14px;}
+
+.filter-row{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px;}
+.filter-row::-webkit-scrollbar{display:none;}
+.fbtn{flex-shrink:0;padding:7px 13px;border-radius:20px;border:1px solid var(--border);background:var(--surf);color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:.65rem;cursor:pointer;white-space:nowrap;}
+.fbtn.active{border-color:var(--acc);background:rgba(240,165,0,.1);color:var(--acc);}
+.fbtn.pf.active{border-color:var(--pause);background:rgba(167,139,250,.1);color:var(--pause);}
+
+.client-card{background:var(--surf);border:1px solid var(--border);border-radius:12px;margin-bottom:10px;overflow:hidden;}
+.client-card.done{border-color:var(--ok);}
+.client-card.part{border-color:var(--warn);}
+.client-card.hasp{border-color:var(--pause);}
+
+.cc-header{padding:12px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;}
+.cc-header:active{background:var(--surf2);}
+.cc-name{font-weight:700;font-size:.92rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.cc-badge{font-family:'IBM Plex Mono',monospace;font-size:.58rem;padding:2px 7px;border-radius:10px;}
+.bd{background:rgba(0,200,150,.15);color:var(--ok);}
+.bp{background:rgba(255,140,0,.15);color:var(--warn);}
+.bn{background:rgba(122,132,160,.15);color:var(--muted);}
+.cc-right{display:flex;flex-direction:column;align-items:flex-end;gap:2px;}
+.cc-counts{font-family:'IBM Plex Mono',monospace;font-size:.65rem;color:var(--muted);}
+.cc-arrow{font-size:.75rem;color:var(--muted);}
+
+.order-list{border-top:1px solid var(--border);}
+.order-item{padding:12px 14px;border-bottom:1px solid var(--border);}
+.order-item:last-child{border-bottom:none;}
+.order-item.paused{background:rgba(167,139,250,.04);}
+.oi-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+.oi-num{font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:.88rem;color:var(--acc);display:flex;align-items:center;gap:6px;}
+.oi-pbadge{font-family:'IBM Plex Mono',monospace;font-size:.55rem;color:var(--pause);background:rgba(167,139,250,.15);border-radius:3px;padding:1px 5px;}
+.oi-actions{display:flex;gap:6px;align-items:center;}
+.oi-count{font-family:'IBM Plex Mono',monospace;font-size:.78rem;}
+.oi-count .sc{color:var(--ok);font-weight:700;}
+.oi-count .tc{color:var(--muted);}
+.btn-pause{padding:6px 10px;background:none;border:1px solid rgba(167,139,250,.3);color:var(--pause);border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;cursor:pointer;}
+.btn-unpause{padding:6px 10px;background:var(--pause);color:#1a1030;border:none;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;font-weight:700;cursor:pointer;}
+.oi-desc{font-size:.72rem;color:var(--muted);margin-bottom:8px;line-height:1.4;}
+.colli-grid{display:flex;flex-wrap:wrap;gap:3px;}
+.collo{
+  width:26px;height:26px;border-radius:4px;display:flex;align-items:center;justify-content:center;
+  font-family:'IBM Plex Mono',monospace;font-size:.55rem;font-weight:700;
+  border:1px solid var(--border);background:var(--surf2);color:var(--muted);
+  transition:all .3s;
+}
+.collo.done{background:rgba(0,200,150,.2);border-color:var(--ok);color:var(--ok);}
+.collo.miss{background:rgba(255,140,0,.15);border-color:var(--warn);color:var(--warn);}
+.collo.nd{background:rgba(160,100,255,.18);border-color:#a064ff;color:#a064ff;font-weight:700;font-size:.6rem;letter-spacing:.02em;}
+.collo.nd:hover,.collo.nd:active{background:rgba(160,100,255,.35);border-color:#a064ff;color:#fff;transform:scale(1.15);}
+.collo.hi{animation:boop .6s ease;}
+@keyframes boop{0%{transform:scale(1)}40%{transform:scale(1.7);box-shadow:0 0 12px var(--ok)}100%{transform:scale(1.05)}}
+
+.complete-banner{background:linear-gradient(135deg,rgba(0,200,150,.12),rgba(240,165,0,.08));border:1px solid var(--ok);border-radius:10px;padding:12px 16px;margin-bottom:12px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;color:var(--ok);text-align:center;}
+
+/* ══ PAGE: PAUSA ══ */
+#page-pausa{background:var(--bg);}
+.pausa-inner{padding:12px 14px;}
+.pausa-empty{text-align:center;padding:50px 20px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:.8rem;}
+.pausa-card{background:var(--surf);border:1px solid rgba(167,139,250,.3);border-radius:12px;padding:14px;margin-bottom:10px;}
+.pc-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+.pc-ord{font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:.9rem;color:var(--pause);}
+.pc-cl{font-size:.78rem;color:var(--muted);margin-bottom:6px;}
+.pc-miss{font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--warn);margin-bottom:10px;}
+.btn-riprendi{width:100%;padding:11px;background:var(--pause);color:#1a1030;border:none;border-radius:8px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;cursor:pointer;}
+
+/* ══ PAGE: LOG ══ */
+#page-log{background:var(--bg);}
+.log-inner{padding:12px 14px;}
+.log-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.log-title{font-family:'IBM Plex Mono',monospace;font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+.btn-clrlog{font-family:'IBM Plex Mono',monospace;font-size:.65rem;padding:6px 10px;border:1px solid var(--border);background:none;color:var(--muted);border-radius:6px;cursor:pointer;}
+.log-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;margin-bottom:4px;font-family:'IBM Plex Mono',monospace;font-size:.72rem;animation:slideIn .2s ease;}
+@keyframes slideIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
+.log-item.ok   {background:rgba(0,200,150,.07);color:var(--ok);}
+.log-item.err  {background:rgba(255,74,74,.07);color:var(--err);}
+.log-item.dup  {background:rgba(255,140,0,.07);color:var(--warn);}
+.log-item.psd  {background:rgba(167,139,250,.07);color:var(--pause);}
+.ldot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.log-item.ok  .ldot{background:var(--ok);}
+.log-item.err .ldot{background:var(--err);}
+.log-item.dup .ldot{background:var(--warn);}
+.log-item.psd .ldot{background:var(--pause);}
+.ltime{color:var(--muted);font-size:.6rem;margin-left:auto;white-space:nowrap;}
+.log-empty{text-align:center;padding:40px 20px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:.78rem;}
+
+/* ══ OVERLAYS ══ */
+/* Session confirm modal */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:500;display:none;align-items:flex-end;justify-content:center;padding:0 0 calc(var(--nav) + var(--safe)) 0;}
+#modal.show{display:flex;}
+.modal-sheet{background:var(--surf);border-radius:18px 18px 0 0;width:100%;max-width:480px;padding:20px 20px 24px;animation:sheetUp .25s ease;}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal-drag{width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 16px;}
+.modal-icon{font-size:2.4rem;text-align:center;margin-bottom:8px;}
+.modal-title{font-family:'IBM Plex Mono',monospace;font-size:.95rem;font-weight:700;color:var(--err);text-align:center;margin-bottom:10px;}
+.modal-body{font-size:.82rem;color:var(--text);line-height:1.6;text-align:center;margin-bottom:18px;}
+.modal-body .mb{color:var(--warn);font-weight:700;}
+.modal-body .ms{color:var(--acc);font-family:'IBM Plex Mono',monospace;font-size:.8rem;display:block;margin:4px 0;}
+.modal-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.btn-mno{padding:14px;background:var(--ok);color:#000;border:none;border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:.82rem;font-weight:700;cursor:pointer;}
+.btn-myes{padding:14px;background:var(--surf2);color:var(--muted);border:1px solid var(--border);border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:.82rem;cursor:pointer;}
+
+/* Toast */
+#toast{position:fixed;top:calc(var(--hdr) + 10px);left:50%;transform:translateX(-50%) translateY(-20px);background:var(--surf2);border:1px solid var(--border);border-radius:10px;padding:10px 18px;font-family:'IBM Plex Mono',monospace;font-size:.76rem;opacity:0;transition:all .3s;pointer-events:none;z-index:400;white-space:nowrap;max-width:90vw;text-align:center;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+#toast.ok     {border-color:var(--ok);color:var(--ok);}
+#toast.err    {border-color:var(--err);color:var(--err);}
+#toast.complete{border-color:var(--acc);color:var(--acc);background:rgba(240,165,0,.1);}
+#toast.paused {border-color:var(--pause);color:var(--pause);}
+
+/* Error flash full screen */
+#errFlash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:450;transition:opacity .12s;}
+#errFlash.show{opacity:1;}
+
+
+/* ══ RESTORE BANNER ══ */
+#restoreBanner{
+  position:fixed;top:var(--hdr);left:0;right:0;z-index:250;
+  background:rgba(0,200,150,.12);border-bottom:1px solid var(--ok);
+  padding:8px 14px;display:flex;align-items:center;justify-content:space-between;
+  font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--ok);
+  transform:translateY(-100%);transition:transform .3s;
+}
+#restoreBanner.show{transform:translateY(0);}
+#restoreBanner button{background:none;border:1px solid var(--ok);color:var(--ok);border-radius:5px;padding:3px 9px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;cursor:pointer;}
+
+/* ══ COLLI CLICCABILI ══ */
+.collo{cursor:pointer;transition:all .2s;position:relative;}
+.collo:not(.done):hover,.collo:not(.done):active{background:rgba(240,165,0,.2);border-color:var(--acc);color:var(--acc);transform:scale(1.15);}
+.collo.done:hover,.collo.done:active{background:rgba(255,74,74,.2);border-color:var(--err);color:var(--err);transform:scale(1.15);}
+.collo.has-info::after{content:'';position:absolute;top:1px;right:1px;width:4px;height:4px;border-radius:50%;background:var(--cam);}
+
+/* ══ SPUNTA RAPIDA ══ */
+.oi-spunta{display:flex;align-items:center;gap:6px;margin-top:8px;margin-bottom:6px;}
+.oi-spunta input{flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:7px;padding:9px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:.85rem;outline:none;min-width:0;}
+.oi-spunta input:focus{border-color:var(--acc);}
+.oi-spunta input::placeholder{color:var(--muted);font-size:.7rem;}
+.btn-spunta{padding:9px 13px;background:var(--acc);color:#000;border:none;border-radius:7px;font-family:'IBM Plex Mono',monospace;font-size:.75rem;font-weight:700;cursor:pointer;white-space:nowrap;}
+
+/* ══ MODAL SPUNTA ══ */
+#modalSpunta{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:500;display:none;align-items:flex-end;justify-content:center;padding:0 0 calc(var(--nav) + var(--safe)) 0;}
+#modalSpunta.show{display:flex;}
+.spunta-sheet{background:var(--surf);border-radius:18px 18px 0 0;width:100%;max-width:480px;padding:20px 20px 24px;animation:sheetUp .25s ease;}
+.spunta-drag{width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px;}
+.spunta-icon{font-size:2rem;text-align:center;margin-bottom:6px;}
+.spunta-title{font-family:'IBM Plex Mono',monospace;font-size:.88rem;font-weight:700;text-align:center;margin-bottom:6px;}
+.spunta-title.add{color:var(--ok);}
+.spunta-title.remove{color:var(--err);}
+.spunta-body{font-size:.82rem;color:var(--text);line-height:1.6;text-align:center;margin-bottom:18px;}
+.spunta-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.btn-spunta-no{padding:14px;background:var(--surf2);color:var(--muted);border:1px solid var(--border);border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:.82rem;cursor:pointer;}
+.btn-spunta-si-add{padding:14px;background:var(--ok);color:#000;border:none;border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:.82rem;font-weight:700;cursor:pointer;}
+.btn-spunta-si-rem{padding:14px;background:var(--err);color:#fff;border:none;border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:.82rem;font-weight:700;cursor:pointer;}
+
+/* ══ RICONOSCI PACCO ══ */
+.btn-ric{width:100%;padding:12px;background:none;color:var(--cam);border:1px solid rgba(56,189,248,.35);border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;cursor:pointer;letter-spacing:.04em;transition:background .2s;}
+.btn-ric:active{background:rgba(56,189,248,.1);}
+#modalRic{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:500;display:none;align-items:flex-end;justify-content:center;padding:0 0 calc(var(--nav) + var(--safe)) 0;}
+#modalRic.show{display:flex;}
+.ric-sheet{background:var(--surf);border-radius:18px 18px 0 0;width:100%;max-width:480px;padding:20px 20px 24px;animation:sheetUp .25s ease;}
+.ric-drag{width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px;}
+.ric-title{font-family:'IBM Plex Mono',monospace;font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;}
+.ric-input-wrap{position:relative;margin-bottom:10px;}
+.ric-input-wrap input{width:100%;background:var(--surf2);border:2px solid var(--border);border-radius:10px;padding:13px 13px 13px 42px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:.95rem;outline:none;transition:all .2s;}
+.ric-input-wrap input:focus{border-color:var(--acc);}
+.ric-input-ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:.95rem;opacity:.4;}
+.ric-result{background:var(--surf2);border:1px solid var(--border);border-radius:10px;padding:14px;min-height:64px;margin-bottom:12px;display:none;}
+.ric-result.ok{border-color:var(--ok);background:rgba(0,200,150,.05);}
+.ric-result.err{border-color:var(--err);background:rgba(255,74,74,.05);}
+.ric-res-client{font-weight:700;font-size:1rem;color:var(--ok);margin-bottom:4px;}
+.ric-res-order{font-family:'IBM Plex Mono',monospace;font-size:.82rem;color:var(--acc);margin-bottom:2px;}
+.ric-res-colli{font-family:'IBM Plex Mono',monospace;font-size:.78rem;color:var(--text);margin-bottom:2px;}
+.ric-res-desc{font-size:.7rem;color:var(--muted);margin-top:4px;}
+.ric-res-err{font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:var(--err);}
+.ric-close{width:100%;padding:12px;background:var(--surf2);color:var(--muted);border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;cursor:pointer;}
+
+/* ══ MODAL COLLO INFO PDF ══ */
+#modalCollo{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:600;display:none;align-items:flex-end;justify-content:center;padding:0 0 calc(var(--nav) + var(--safe)) 0;}
+#modalCollo.show{display:flex;}
+.collo-sheet{background:var(--surf);border-radius:18px 18px 0 0;width:100%;max-width:480px;padding:20px 20px 24px;animation:sheetUp .25s ease;max-height:75vh;overflow-y:auto;}
+.collo-sheet::-webkit-scrollbar{display:none;}
+.collo-drag{width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px;}
+.collo-ord{font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--muted);margin-bottom:2px;}
+.collo-idx{font-family:'IBM Plex Mono',monospace;font-size:1.5rem;font-weight:700;color:var(--acc);margin-bottom:8px;}
+.collo-nome{font-size:.95rem;font-weight:700;color:var(--text);line-height:1.4;margin-bottom:6px;}
+.collo-dim{font-family:'IBM Plex Mono',monospace;font-size:.85rem;color:var(--cam);margin-bottom:10px;letter-spacing:.05em;}
+.collo-attrs{font-size:.75rem;color:var(--muted);line-height:1.7;margin-bottom:14px;}
+.collo-attrs b{color:var(--text);}
+.collo-nopdf{font-family:'IBM Plex Mono',monospace;font-size:.72rem;color:var(--muted);text-align:center;padding:12px 0 6px;}
+.collo-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.btn-collo-close{padding:13px;background:var(--surf2);color:var(--muted);border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;cursor:pointer;}
+.btn-collo-spunta{padding:13px;background:var(--ok);color:#000;border:none;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;cursor:pointer;}
+.btn-collo-despunta{padding:13px;background:var(--err);color:#fff;border:none;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;cursor:pointer;}
+.btn-collo-nd{padding:13px;background:#a064ff;color:#fff;border:none;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;cursor:pointer;}
+.btn-collo-nd-rem{padding:13px;background:var(--surf2);color:#a064ff;border:1px solid #a064ff;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:700;cursor:pointer;}
+.collo-btns-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+
+/* ══ PAGE: PDF ══ */
+#page-pdf{background:var(--bg);}
+.pdf-inner{padding:12px 14px;}
+.pdf-section{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px;}
+.pdf-title{font-family:'IBM Plex Mono',monospace;font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;}
+.btn-pdf-load{width:100%;padding:14px;background:var(--cam);color:#000;border:none;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.85rem;font-weight:700;cursor:pointer;margin-bottom:8px;}
+.pdf-status{font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--muted);line-height:1.7;min-height:20px;}
+.pdf-status.ok{color:var(--ok);}
+.pdf-status.err{color:var(--err);}
+.pdf-ord-list{margin-top:10px;display:flex;flex-direction:column;gap:6px;}
+.pdf-ord-item{background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:'IBM Plex Mono',monospace;font-size:.72rem;}
+.pdf-ord-num{color:var(--acc);font-weight:700;margin-bottom:2px;}
+.pdf-ord-info{color:var(--muted);font-size:.65rem;}
+.pdf-ord-info.ok{color:var(--ok);}
+.pdf-ord-info.warn{color:var(--warn);}
+
+/* ══ PAGE: REPORT ══ */
+#page-report{background:var(--bg);}
+.report-inner{padding:12px 14px;}
+.report-section{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px;}
+.report-title{font-family:'IBM Plex Mono',monospace;font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;}
+.report-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
+.rstat{background:var(--surf2);border-radius:8px;padding:10px 8px;text-align:center;}
+.rstat-num{font-family:'IBM Plex Mono',monospace;font-size:1.4rem;font-weight:700;color:var(--acc);}
+.rstat-num.ok{color:var(--ok);}
+.rstat-num.err{color:var(--err);}
+.rstat-num.pause{color:var(--pause);}
+.rstat-lbl{font-family:'IBM Plex Mono',monospace;font-size:.55rem;color:var(--muted);margin-top:3px;}
+.btn-report{width:100%;padding:15px;background:var(--acc);color:#000;border:none;border-radius:12px;font-family:'IBM Plex Mono',monospace;font-size:.88rem;font-weight:700;cursor:pointer;letter-spacing:.05em;margin-bottom:10px;}
+.btn-report:disabled{opacity:.4;cursor:not-allowed;}
+.btn-clrsave{width:100%;padding:12px;background:none;color:var(--err);border:1px solid rgba(255,74,74,.3);border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;cursor:pointer;}
+.report-info{font-family:'IBM Plex Mono',monospace;font-size:.65rem;color:var(--muted);line-height:1.7;margin-top:8px;}
+
+
+/* ══ SYNC DOT topbar ══ */
+.sync-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:background .4s;}
+.sync-dot.connected{background:var(--ok);box-shadow:0 0 6px var(--ok);}
+.sync-dot.syncing{background:var(--acc);animation:pulse .7s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ══ PAGE: SYNC ══ */
+#page-sync{background:var(--bg);}
+.sync-inner{padding:12px 14px;display:flex;flex-direction:column;gap:10px;}
+.sync-section{background:var(--surf);border:1px solid var(--border);border-radius:12px;padding:14px;}
+.sync-title{font-family:'IBM Plex Mono',monospace;font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;}
+.sync-status-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surf2);border-radius:8px;margin-bottom:10px;font-family:'IBM Plex Mono',monospace;font-size:.75rem;color:var(--muted);}
+.sync-status-bar.connected{color:var(--ok);border:1px solid rgba(0,200,150,.3);}
+.sync-status-bar.syncing{color:var(--acc);border:1px solid rgba(240,165,0,.3);}
+.btn-sync{width:100%;padding:13px;border:none;border-radius:10px;font-family:'IBM Plex Mono',monospace;font-size:.82rem;font-weight:700;cursor:pointer;margin-bottom:8px;letter-spacing:.04em;}
+.btn-sync.create{background:var(--ok);color:#000;}
+.btn-sync.join{background:var(--cam);color:#000;}
+.btn-sync.leave{background:var(--err);color:#fff;}
+.btn-sync:disabled{opacity:.4;cursor:not-allowed;}
+.sync-code-display{background:var(--surf2);border:2px solid var(--acc);border-radius:10px;padding:16px;text-align:center;margin-bottom:10px;display:none;}
+.sync-code-big{font-family:'IBM Plex Mono',monospace;font-size:2.2rem;font-weight:700;color:var(--acc);letter-spacing:.2em;}
+.sync-code-hint{font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--muted);margin-top:4px;}
+.sync-join-row{display:flex;gap:8px;margin-bottom:8px;}
+.sync-join-input{flex:1;background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:12px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:1.1rem;outline:none;text-align:center;letter-spacing:.15em;}
+.sync-join-input:focus{border-color:var(--cam);}
+.sync-join-input::placeholder{font-size:.7rem;letter-spacing:0;color:var(--muted);}
+.btn-sync-join-go{padding:12px 16px;background:var(--cam);color:#000;border:none;border-radius:8px;font-family:'IBM Plex Mono',monospace;font-size:.82rem;font-weight:700;cursor:pointer;}
+.sync-log{font-family:'IBM Plex Mono',monospace;font-size:.65rem;color:var(--muted);line-height:1.8;min-height:24px;}
+.sync-log .sl-ok{color:var(--ok);}
+.sync-log .sl-err{color:var(--err);}
+.sync-log .sl-info{color:var(--acc);}
+#qrBox{margin-top:10px;display:none;text-align:center;}
+#qrBox canvas,#qrBox img{border-radius:8px;}
+
+/* PC layout override */
+@media(min-width:700px){
+  html,body{overflow:auto;}
+  .page{position:static;display:none;height:auto;overflow:visible;}
+  .page.active{display:block;}
+  body{display:grid;grid-template-rows:var(--hdr) 1fr var(--nav);height:100vh;}
+  .topbar{position:static;}
+  .bottom-nav{position:static;}
+  .page{overflow-y:auto;}
+  #page-scan .scan-page-inner{max-width:520px;margin:0 auto;}
+  #page-ordini .ordini-inner{max-width:700px;margin:0 auto;}
+  #page-pausa .pausa-inner{max-width:520px;margin:0 auto;}
+  #page-log .log-inner{max-width:520px;margin:0 auto;}
+  #page-report .report-inner{max-width:520px;margin:0 auto;}
+  #page-pdf .pdf-inner{max-width:520px;margin:0 auto;}
+}
+</style>
 </head>
 <body>
 
-  <header>
-    <h1>TomScanner</h1>
-    <p>Spunta Colli - Carico</p>
-  </header>
+<!-- RESTORE BANNER -->
+<div id="restoreBanner">
+  <span id="restoreMsg">✅ Progressi ripristinati</span>
+  <button onclick="dismissBanner()">✕</button>
+</div>
 
-  <main>
-    <div id="status" class="status">Carica il file Excel per iniziare</div>
+<!-- TOP BAR -->
+<header class="topbar">
+  <div class="topbar-left">
+    <h1>📦 SCANNER <span>CARICO</span></h1>
+    <div class="topbar-sub" id="topSub">Nessuna lista caricata</div>
+  </div>
+  <div class="topbar-right">
+    <div class="hbadge">COLLI <b id="hColli">0/0</b></div>
+    <div class="hbadge hp">PAUSA <b id="hPausa">0</b></div>
+    <div class="sync-dot" id="syncDot" title="Sync disconnesso"></div>
+  </div>
+</header>
 
-    <!-- Sezione Caricamento Excel -->
-    <input type="file" id="excelInput" accept=".xlsx,.xls">
+<!-- PAGES -->
 
-    <!-- Sezione Selezione Cliente e Ordine -->
-    <div id="clientSection" class="hidden">
-      <label>Cliente:</label>
-      <select id="clientSelect"></select>
+<!-- ── SCAN PAGE ── -->
+<div class="page active" id="page-scan">
+  <div class="scan-page-inner">
 
-      <label>Codice Ordine:</label>
-      <select id="orderSelect"></select>
-
-      <button id="startSessionBtn">AVVIA SESSIONE</button>
+    <!-- Session bar -->
+    <div class="session-bar inactive" id="sessBar">
+      <div class="sb-top">
+        <div class="sb-label">🎯 Sessione attiva</div>
+        <button class="sb-end" id="sbEndBtn" onclick="endSession()" style="display:none">✕ Fine</button>
+      </div>
+      <div id="sessSetup">
+        <div class="sb-selects">
+          <select class="sb-select" id="selClient" onchange="onClientChange()">
+            <option value="">— Seleziona cliente —</option>
+          </select>
+          <select class="sb-select" id="selOrder" disabled>
+            <option value="">— Seleziona ordine —</option>
+          </select>
+        </div>
+        <button class="btn-start-sess" onclick="startSession()">▶ INIZIA SESSIONE</button>
+      </div>
+      <div id="sessInfo" style="display:none">
+        <div class="sb-active-info">
+          <div class="sb-client" id="sbClient">—</div>
+          <div class="sb-order" id="sbOrder">—</div>
+          <div class="sb-prog" id="sbProg">—</div>
+        </div>
+        <div class="sb-progbar"><div class="sb-progfill" id="sbProgFill" style="width:0%"></div></div>
+        <button class="btn-pause-sess" id="btnPauseSess" onclick="pauseCurrentSession()" style="margin-top:8px">⏸ METTI IN PAUSA</button>
+      </div>
     </div>
 
-    <!-- Sezione Scansione -->
-    <div id="scanSection" class="hidden">
-      <div id="sessionInfo" class="status"></div>
-      
-      <input type="text" id="scanInput" placeholder="Scansiona il codice collo..." autofocus>
-      
-      <div id="scanResult" class="scan-result"></div>
+    <!-- Input card -->
+    <div class="input-card">
+      <div class="input-tabs">
+        <button class="itab active" id="itab-scanner" onclick="switchTab('scanner')">▮▮▯<br>SCANNER</button>
+        <button class="itab" id="itab-manual" onclick="switchTab('manual')">⌨<br>MANUALE</button>
+        <button class="itab cam-itab" id="itab-cam" onclick="switchTab('cam')">📷<br>FOTOCAM.</button>
+      </div>
 
-      <button id="endSessionBtn">TERMINA SESSIONE</button>
+      <!-- Scanner -->
+      <div class="imode active" id="imode-scanner">
+        <div class="scan-input-wrap">
+          <span class="scan-ico">▮▮▯▮▯</span>
+          <input type="text" id="scanInput" placeholder="Scanner pronto — punta e scansiona" autocomplete="off" inputmode="none">
+        </div>
+        <div class="scan-hint">Il lettore barcode scrive qui automaticamente</div>
+      </div>
+
+      <!-- Manual -->
+      <div class="imode" id="imode-manual">
+        <div class="man-row">
+          <input type="text" id="manOrder" placeholder="N° Ordine (es. 718306)" inputmode="numeric">
+          <input type="number" id="manIdx" placeholder="Collo" min="1" inputmode="numeric">
+          <input type="number" id="manTot" placeholder="Tot." min="1" inputmode="numeric">
+        </div>
+        <button class="btn-man" onclick="submitManual()">▶ REGISTRA COLLO</button>
+      </div>
+
+      <!-- Camera -->
+      <div class="imode" id="imode-cam">
+        <div class="cam-wrap" id="camWrap">
+          <video id="camVideo" playsinline muted></video>
+          <div class="cam-overlay"><div class="cam-frame"><div class="cam-line" id="camLine"></div></div></div>
+          <div class="cam-flash" id="camFlash"></div>
+          <div class="cam-cd" id="camCd" style="width:0%"></div>
+          <div class="cam-sbar s" id="camSbar">Premi AVVIA per aprire la fotocamera</div>
+        </div>
+        <div class="cam-btns">
+          <button class="btn-cam-start" id="btnCamStart" onclick="startCamera('camVideo',handleCamScan,'scan')">📷 AVVIA</button>
+          <button class="btn-cam-flip" id="btnCamFlip" onclick="flipCamera()" style="display:none">🔄</button>
+          <button class="btn-cam-torch" id="btnCamTorch" onclick="toggleTorch()" style="display:none">🔦</button>
+          <button class="btn-cam-stop" id="btnCamStop" onclick="stopCamera()" style="display:none">■ STOP</button>
+        </div>
+      </div>
     </div>
-  </main>
 
-  <script type="module">
-    import { parseBarcode } from './js/barcode-parser.js';
+    <!-- Status -->
+    <div class="scan-status" id="scanStatus">In attesa di scansione...</div>
 
-    let clientsData = {};
-    let currentClient = null;
-    let currentOrder = null;
+    <!-- Riconosci pacco -->
+    <button class="btn-ric" onclick="openRic()">🔍 RICONOSCI PACCO</button>
 
-    // ====================== CARICAMENTO EXCEL ======================
-    document.getElementById('excelInput').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+    <!-- Audio toggle + Multiscansione -->
+    <div class="audio-row">
+      <button class="audio-btn on" id="audioBtn" onclick="toggleAudio()">
+        <div class="adot" id="adot" style="background:var(--ok)"></div>
+        <span id="atxt">AUDIO ON</span>
+      </button>
+      <button class="multi-btn" id="multiBtn" onclick="toggleMulti()">
+        <div class="mdot" id="mdot"></div>
+        <span id="mtxt">MULTI OFF</span>
+      </button>
+    </div>
 
-      try {
-        const XLSX = await import('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-        const reader = new FileReader();
+  </div>
+</div>
 
-        reader.onload = function(event) {
-          const data = new Uint8Array(event.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
-          const sheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(sheet);
+<!-- ── ORDINI PAGE ── -->
+<div class="page" id="page-ordini">
+  <div class="ordini-inner" id="ordiniInner">
+    <div style="text-align:center;padding:50px 20px;color:var(--muted);font-family:'IBM Plex Mono',monospace;font-size:.8rem;">
+      📦 Carica prima la lista Excel
+    </div>
+  </div>
+</div>
 
-          clientsData = processExcel(rows);
-          populateClients();
-          
-          document.getElementById('status').textContent = `✅ Excel caricato (${Object.keys(clientsData).length} clienti)`;
-          document.getElementById('clientSection').classList.remove('hidden');
-        };
+<!-- ── PAUSA PAGE ── -->
+<div class="page" id="page-pausa">
+  <div class="pausa-inner" id="pausaInner">
+    <div class="pausa-empty">⏸ Nessun ordine in pausa</div>
+  </div>
+</div>
 
-        reader.readAsArrayBuffer(file);
-      } catch (err) {
-        document.getElementById('status').innerHTML = `<span style="color:red">Errore nel caricamento Excel</span>`;
-      }
+<!-- ── LOG PAGE ── -->
+<div class="page" id="page-log">
+  <div class="log-inner">
+    <div class="log-hdr">
+      <div class="log-title">📋 Log Scansioni</div>
+      <button class="btn-clrlog" onclick="clearLog()">Cancella tutto</button>
+    </div>
+    <div id="logList"><div class="log-empty">Nessuna scansione registrata</div></div>
+  </div>
+</div>
+
+<!-- ── PDF PAGE ── -->
+<div class="page" id="page-pdf">
+  <div class="pdf-inner">
+    <div class="pdf-section">
+      <div class="pdf-title">📄 Piano di carico PDF</div>
+      <button class="btn-pdf-load" onclick="document.getElementById('pdfInput').click()">📄 CARICA PIANO DI CARICO</button>
+      <div class="pdf-status" id="pdfStatus">Nessun piano caricato — carica il PDF per vedere le descrizioni dei colli</div>
+      <div class="pdf-ord-list" id="pdfOrdList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── REPORT PAGE ── -->
+<div class="page" id="page-report">
+  <div class="report-inner">
+    <div class="report-section">
+      <div class="report-title">📊 Riepilogo carico</div>
+      <div class="report-stats">
+        <div class="rstat"><div class="rstat-num ok" id="rStatComp">0</div><div class="rstat-lbl">COMPLETATI</div></div>
+        <div class="rstat"><div class="rstat-num err" id="rStatInc">0</div><div class="rstat-lbl">INCOMPLETI</div></div>
+        <div class="rstat"><div class="rstat-num pause" id="rStatPause">0</div><div class="rstat-lbl">IN PAUSA</div></div>
+      </div>
+      <button class="btn-report" id="btnReport" onclick="downloadReport()">📥 SCARICA REPORT EXCEL</button>
+      <div class="report-info" id="reportInfo">Carica una lista Excel per generare il report.</div>
+    </div>
+    <div class="report-section">
+      <div class="report-title">💾 Dati salvati</div>
+      <div class="report-info" id="saveInfo">Nessun dato salvato in locale.</div>
+      <button class="btn-clrsave" onclick="clearSaved()">🗑 Cancella dati salvati</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ── SYNC PAGE ── -->
+<div class="page" id="page-sync">
+  <div class="sync-inner">
+    <div class="sync-section">
+      <div class="sync-title">🔗 Sincronizzazione Firebase</div>
+      <div class="sync-status-bar" id="syncStatusBar">
+        <div class="sync-dot" id="syncDot2"></div>
+        <span id="syncStatusTxt">Non connesso</span>
+      </div>
+      <!-- Sezione CREA -->
+      <div id="syncCreateSection">
+        <button class="btn-sync create" id="btnSyncCreate" onclick="syncCreate()">📡 CREA SESSIONE</button>
+        <div class="sync-code-display" id="syncCodeDisplay">
+          <div class="sync-code-big" id="syncCodeBig"></div>
+          <div class="sync-code-hint">Condividi questo codice con il secondo telefono</div>
+          <div id="qrBox"></div>
+        </div>
+      </div>
+      <!-- Sezione UNISCITI -->
+      <div id="syncJoinSection">
+        <div class="sync-title" style="margin-top:8px;">Unisciti a sessione esistente</div>
+        <div class="sync-join-row">
+          <input type="text" class="sync-join-input" id="syncJoinCode" placeholder="Codice 6 cifre" maxlength="6" inputmode="numeric">
+          <button class="btn-sync-join-go" onclick="syncJoin()">▶</button>
+        </div>
+      </div>
+      <!-- Sezione DISCONNETTI (visibile solo se connesso) -->
+      <div id="syncLeaveSection" style="display:none">
+        <button class="btn-sync leave" onclick="syncLeave()">✕ DISCONNETTI</button>
+      </div>
+      <div class="sync-log" id="syncLog">In attesa...</div>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-scan"   onclick="goPage('scan')">
+    <div class="nav-icon">📷</div>SCANSIONA
+  </button>
+  <button class="nav-btn" id="nav-ordini" onclick="goPage('ordini')">
+    <div class="nav-icon">📦</div>ORDINI
+  </button>
+  <button class="nav-btn" id="nav-pausa"  onclick="goPage('pausa')">
+    <div class="nav-icon">⏸</div>PAUSA<span id="pauseBadge" style="display:none;font-size:.55rem;color:var(--pause);"> (0)</span>
+  </button>
+  <button class="nav-btn" id="nav-log"    onclick="goPage('log')">
+    <div class="nav-icon">📋</div>LOG
+  </button>
+  <button class="nav-btn" id="nav-carica" onclick="document.getElementById('fileInput').click()">
+    <div class="nav-icon">⬆️</div>CARICA
+  </button>
+  <button class="nav-btn" id="nav-pdf" onclick="goPage('pdf')">
+    <div class="nav-icon">📄</div>PDF
+  </button>
+  <button class="nav-btn" id="nav-sync" onclick="goPage('sync')">
+    <div class="nav-icon">🔗</div>SYNC
+  </button>
+  <button class="nav-btn" id="nav-report" onclick="goPage('report')">
+    <div class="nav-icon">📊</div>REPORT
+  </button>
+</nav>
+
+<!-- Modal -->
+<div id="modal">
+  <div class="modal-sheet">
+    <div class="modal-drag"></div>
+    <div class="modal-icon">⚠️</div>
+    <div class="modal-title">COLLO FUORI SESSIONE</div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-btns">
+      <button class="btn-mno"  onclick="modalAnswer(false)">✕ ANNULLA</button>
+      <button class="btn-myes" onclick="modalAnswer(true)">✓ Registra comunque</button>
+    </div>
+  </div>
+</div>
+
+
+<input type="file" id="pdfInput" accept=".pdf" style="display:none">
+
+<!-- Modal Spunta/De-spunta -->
+<div id="modalSpunta">
+  <div class="spunta-sheet">
+    <div class="spunta-drag"></div>
+    <div class="spunta-icon" id="spuntaIcon"></div>
+    <div class="spunta-title" id="spuntaTitle"></div>
+    <div class="spunta-body" id="spuntaBody"></div>
+    <div class="spunta-btns">
+      <button class="btn-spunta-no" onclick="closeSpunta()">✕ Annulla</button>
+      <button id="btnSpuntaSi" onclick="confirmSpunta()">✓ Conferma</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Riconosci Pacco -->
+<div id="modalRic">
+  <div class="ric-sheet">
+    <div class="ric-drag"></div>
+    <div class="ric-title">🔍 Riconosci pacco</div>
+    <div class="ric-input-wrap">
+      <span class="ric-input-ico">▮▮▯▮▯</span>
+      <input type="text" id="ricInput" placeholder="Scansiona o digita codice" autocomplete="off" inputmode="none">
+    </div>
+    <div id="ricCamSection" style="display:none;margin-bottom:10px;">
+      <div class="cam-wrap" style="border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3;position:relative;">
+        <video id="ricCamVideo" playsinline muted style="width:100%;height:100%;object-fit:cover;display:block;"></video>
+        <div class="cam-overlay"><div class="cam-frame"><div class="cam-line"></div></div></div>
+        <div class="ric-cam-sbar s" id="ricCamSbar">Premi AVVIA per aprire la fotocamera</div>
+      </div>
+      <div class="cam-btns" style="margin-top:8px;">
+        <button class="btn-cam-start" id="btnRicCamStart" onclick="startRicCamera()">📷 AVVIA</button>
+        <button class="btn-cam-flip" id="btnRicCamFlip" onclick="flipRicCamera()" style="display:none">🔄</button>
+        <button class="btn-cam-torch" id="btnRicCamTorch" onclick="toggleTorch()" style="display:none">🔦</button>
+        <button class="btn-cam-stop" id="btnRicCamStop" onclick="stopRicCamera()" style="display:none">■ STOP</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <button class="ric-close" onclick="toggleRicCam()" id="btnRicCamToggle" style="flex:1;background:var(--surf2);border-color:var(--cam);color:var(--cam);">📷 Usa fotocamera</button>
+    </div>
+    <div class="ric-result" id="ricResult">
+      <div id="ricResultContent"></div>
+    </div>
+    <button class="ric-close" onclick="closeRic()">✕ CHIUDI</button>
+  </div>
+</div>
+
+<!-- Modal Collo Info (PDF) -->
+<div id="modalCollo">
+  <div class="collo-sheet">
+    <div class="collo-drag"></div>
+    <div class="collo-ord" id="colloOrd"></div>
+    <div class="collo-idx" id="colloIdx"></div>
+    <div class="collo-nome" id="colloNome"></div>
+    <div class="collo-dim" id="colloDim"></div>
+    <div class="collo-attrs" id="colloAttrs"></div>
+    <div class="collo-btns-3" id="colloBtns">
+      <button class="btn-collo-close" onclick="closeColloModal()">✕ Chiudi</button>
+      <button class="btn-collo-spunta" id="btnColloAction" onclick="colloModalAction()">✓ Spunta</button>
+      <button class="btn-collo-nd" id="btnColloNd" onclick="colloNdAction()">ND</button>
+    </div>
+  </div>
+</div>
+
+<div id="errFlash"></div>
+<div id="toast"></div>
+<input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none">
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+<script>
+
+// ── AUDIO default ON ──────────────────────────────────
+let audioCtx=null, audioOn=true;
+function getCtx(){
+  if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  return audioCtx;
+}
+function playBeep(type){
+  if(!audioOn&&type!=='alarm')return;
+  try{
+    const ctx=getCtx();
+    const comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=-3;comp.ratio.value=6;comp.attack.value=0;comp.release.value=.1;
+    comp.connect(ctx.destination);
+    const c={
+      ok:[{f:880,d:.12,v:1},{f:1200,d:.18,v:1}],
+      multi_ok:[{f:900,d:.45,v:1}],
+      multi_diff:[{f:750,d:.15,v:1},{f:750,d:.15,v:1}],
+      error:[{f:220,d:.25,v:1},{f:160,d:.3,v:1},{f:120,d:.2,v:1}],
+      dup:[{f:440,d:.18,v:1},{f:330,d:.22,v:1}],
+      complete:[{f:660,d:.12,v:1},{f:880,d:.12,v:1},{f:1100,d:.12,v:1},{f:1320,d:.2,v:1}],
+      pause:[{f:600,d:.18,v:1},{f:400,d:.25,v:1}],
+      alarm:[{f:1200,d:.18,v:1},{f:300,d:.18,v:1},{f:1200,d:.18,v:1},{f:300,d:.18,v:1},{f:1200,d:.25,v:1}]
+    };
+    let t=ctx.currentTime;
+    (c[type]||c.ok).forEach(n=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g);g.connect(comp);
+      o.frequency.value=n.f;
+      o.type=(type==='error'||type==='dup'||type==='alarm')?'sawtooth':'square';
+      g.gain.setValueAtTime(n.v,t);g.gain.exponentialRampToValueAtTime(.001,t+n.d);
+      o.start(t);o.stop(t+n.d);t+=n.d*.8;
     });
+  }catch(e){}
+}
+function toggleAudio(){
+  audioOn=!audioOn;
+  const btn=document.getElementById('audioBtn');
+  const dot=document.getElementById('adot');
+  const txt=document.getElementById('atxt');
+  btn.classList.toggle('on',audioOn);
+  dot.style.background=audioOn?'var(--ok)':'var(--muted)';
+  txt.textContent=audioOn?'AUDIO ON':'AUDIO OFF — tocca per attivare';
+  if(audioOn){try{getCtx();}catch(e){}playBeep('ok');}
+}
 
-    function processExcel(rows) {
-      const data = {};
-      rows.forEach(row => {
-        const clientName = String(row['Cliente'] || row['cliente'] || '').trim();
-        const orderNum   = String(row['Ordine'] || row['Codice'] || row['numero di scarico'] || '').trim();
-        const totalColli = parseInt(row['Colli'] || row['totale colli'] || row['Colli Totali'] || 0);
+// ── MULTISCANSIONE ────────────────────────────────────
+// OFF di default — si resetta a ogni apertura app
+let multiOn=false;
+function toggleMulti(){
+  multiOn=!multiOn;
+  const btn=document.getElementById('multiBtn');
+  const dot=document.getElementById('mdot');
+  const txt=document.getElementById('mtxt');
+  btn.classList.toggle('on',multiOn);
+  dot.style.background=multiOn?'var(--acc)':'var(--muted)';
+  txt.textContent=multiOn?'MULTI ON':'MULTI OFF';
+  showToast(multiOn?'🔀 Multiscansione ON — stesso cliente libero':'🔒 Multiscansione OFF','');
+}
 
-        if (clientName && orderNum && totalColli > 0) {
-          if (!data[clientName]) data[clientName] = {};
-          data[clientName][orderNum] = {
-            total: totalColli,
-            scanned: new Set()
-          };
+// ── STATE ─────────────────────────────────────────────
+const S={clients:{},paused:{},filter:'all'};
+const SESS={active:false,client:null,order:null};
+let pendingScan=null;
+
+// ── NAVIGATION ───────────────────────────────────────
+function goPage(name){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  const pg=document.getElementById('page-'+name);
+  const nb=document.getElementById('nav-'+name);
+  if(pg)pg.classList.add('active');
+  if(nb)nb.classList.add('active');
+  if(name!=='scan')stopCamera();
+  if(name==='scan'&&document.getElementById('imode-scanner').classList.contains('active'))
+    setTimeout(()=>document.getElementById('scanInput').focus(),100);
+  if(name==='report'){updateReportStats();updateSaveInfo();}
+  if(name==='pdf'){renderPdfPage();}
+  if(name==='sync'){setSyncUI(syncSessionId?'connected':'disconnected');}
+}
+
+// ── FILE LOAD ─────────────────────────────────────────
+document.getElementById('fileInput').addEventListener('change',e=>{if(e.target.files[0])loadFile(e.target.files[0]);});
+function loadFile(file){
+  const r=new FileReader();
+  r.onload=e=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
+      S.clients={};S.paused={};
+      SESS.active=false;SESS.client=null;SESS.order=null;
+      for(let i=1;i<rows.length;i++){
+        const row=rows[i];
+        const cl=(row[0]||'').toString().trim();
+        // Forza il numero ordine a intero per evitare problemi con float (es. 753291.0)
+        const orRaw=row[1];
+        const or=orRaw!=null?Math.round(Number(orRaw)).toString().trim():'';
+        const co=parseInt(row[2])||0,de=(row[4]||'').toString().trim();
+        if(!cl||!or||!co||cl.toUpperCase().includes('TOTALI'))continue;
+        if(!S.clients[cl])S.clients[cl]={orders:{}};
+        if(!S.clients[cl].orders[or])S.clients[cl].orders[or]={total:co,scanned:new Set(),nd:new Set(),desc:de};
+        else S.clients[cl].orders[or].total+=co;
+      }
+      const nc=Object.keys(S.clients).length;
+      document.getElementById('topSub').textContent=`${nc} clienti · ${totOrders()} ordini · ${totColli()} colli`;
+      document.getElementById('logList').innerHTML='';
+      renderAll();populateSelects();updateSessionUI();
+      showToast(`✅ Lista caricata: ${nc} clienti`,'ok');
+      playBeep('ok');saveState();
+    }catch(err){showToast('❌ Errore: '+err.message,'err');}
+  };
+  r.readAsArrayBuffer(file);
+}
+
+// ── SESSION ───────────────────────────────────────────
+function populateSelects(){
+  const sc=document.getElementById('selClient');
+  const so=document.getElementById('selOrder');
+  const prev=sc.value;
+  sc.innerHTML='<option value="">— Seleziona cliente —</option>';
+  Object.keys(S.clients).sort().forEach(cn=>{
+    const o=document.createElement('option');
+    o.value=cn;o.textContent=cn;
+    if(cn===prev)o.selected=true;
+    sc.appendChild(o);
+  });
+  so.innerHTML='<option value="">— Seleziona ordine —</option>';
+  so.disabled=true;
+  if(prev&&S.clients[prev])fillOrderSelect(prev);
+}
+function onClientChange(){fillOrderSelect(document.getElementById('selClient').value);}
+function fillOrderSelect(cn){
+  const so=document.getElementById('selOrder');
+  so.innerHTML='<option value="">— Seleziona ordine —</option>';
+  so.disabled=!cn;
+  if(!cn||!S.clients[cn])return;
+  Object.entries(S.clients[cn].orders).forEach(([on,od])=>{
+    const sc=od.scanned.size,ndSz=(od.nd?.size||0),tot=od.total,done=(sc+ndSz)>=tot;
+    const o=document.createElement('option');
+    o.value=on;o.textContent=`${on}  (${sc}/${tot}${done?' ✓':''})`;
+    so.appendChild(o);
+  });
+  so.disabled=false;
+}
+function startSession(){
+  const cn=document.getElementById('selClient').value;
+  const on=document.getElementById('selOrder').value;
+  if(!cn){showToast('Seleziona un cliente','err');return;}
+  if(!on){showToast('Seleziona un ordine','err');return;}
+  SESS.active=true;SESS.client=cn;SESS.order=on;
+  updateSessionUI();showToast('✅ Sessione avviata: '+on,'ok');playBeep('ok');saveState();
+}
+function endSession(){
+  SESS.active=false;SESS.client=null;SESS.order=null;
+  updateSessionUI();showToast('Sessione terminata','paused');saveState();
+}
+function pauseCurrentSession(){if(!SESS.active)return;pauseOrder(SESS.order,SESS.client);}
+function updateSessionUI(){
+  const bar=document.getElementById('sessBar');
+  const setup=document.getElementById('sessSetup');
+  const info=document.getElementById('sessInfo');
+  const endBtn=document.getElementById('sbEndBtn');
+  if(SESS.active){
+    bar.className='session-bar active';
+    setup.style.display='none';info.style.display='block';endBtn.style.display='block';
+    document.getElementById('sbClient').textContent=SESS.client;
+    document.getElementById('sbOrder').textContent='Ordine: '+SESS.order;
+    refreshSessProg();
+  } else {
+    bar.className='session-bar inactive';
+    setup.style.display='block';info.style.display='none';endBtn.style.display='none';
+    populateSelects();
+  }
+}
+function refreshSessProg(){
+  if(!SESS.active)return;
+  const ord=S.clients[SESS.client]?.orders[SESS.order];if(!ord)return;
+  const sc=ord.scanned.size,ndSp=ord.nd?.size||0,tot=ord.total,rem=tot-sc-ndSp;
+  const pct=tot>0?Math.round(sc/tot*100):0;
+  document.getElementById('sbProg').textContent=
+    sc===tot?`✅ COMPLETATO — tutti i ${tot} colli`:`${sc}/${tot} colli — mancano ${rem}`;
+  document.getElementById('sbProgFill').style.width=pct+'%';
+}
+function checkSession(orderNum,clientName){
+  if(!SESS.active)return 'ok';
+  if(clientName!==SESS.client)return 'wrong-client';
+  if(orderNum!==SESS.order){
+    // stesso cliente: se multiscansione ON → passa con 'multi-order'
+    if(multiOn)return 'multi-order';
+    return 'wrong-order';
+  }
+  return 'ok';
+}
+
+// ── TABS ─────────────────────────────────────────────
+function switchTab(t){
+  ['scanner','manual','cam'].forEach(x=>{
+    document.getElementById('itab-'+x).classList.toggle('active',x===t);
+    document.getElementById('imode-'+x).classList.toggle('active',x===t);
+  });
+  if(t!=='cam')stopCamera();
+  if(t==='scanner')setTimeout(()=>document.getElementById('scanInput').focus(),50);
+  else if(t==='manual')setTimeout(()=>document.getElementById('manOrder').focus(),50);
+}
+
+// ── SCANNER INPUT ────────────────────────────────────
+document.getElementById('scanInput').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){const v=this.value.trim();if(v)processScan(v,'scanner');this.value='';}
+});
+
+// ── MANUAL INPUT ─────────────────────────────────────
+function submitManual(){
+  const o=document.getElementById('manOrder').value.trim();
+  const i=document.getElementById('manIdx').value.trim();
+  const t=document.getElementById('manTot').value.trim();
+  if(!o){setStatus('❌ Inserisci il numero ordine','err');return;}
+  processScan(i?(t?`${o}_${i}/${t}`:`${o}_${i}`):o,'manual');
+  document.getElementById('manIdx').value='';
+  document.getElementById('manTot').value='';
+  document.getElementById('manOrder').focus();
+}
+document.getElementById('manTot').addEventListener('keydown',e=>{if(e.key==='Enter')submitManual();});
+document.getElementById('manIdx').addEventListener('keydown',e=>{if(e.key==='Enter')submitManual();});
+document.getElementById('manOrder').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('manIdx').focus();});
+
+// ── BARCODE PARSER ───────────────────────────────────
+function parseBarcode(raw){
+  // Rimuovi tutti i caratteri invisibili (CR, LF, tab, spazi extra)
+  raw=raw.replace(/[\r\n\t]/g,'').trim();
+  let orderNum=null,cIdx=null,cTot=null;
+  const m1=raw.match(/^(\d+)[_\-\s|,;'](\d+)\/(\d+)$/);
+  const m2=raw.match(/^(\d+)[_\-\s|,;'](\d+)$/);
+  const m3=raw.match(/^(\d+)$/);
+  const m4=raw.match(/^(\d+?)(\d{2})[\-](\d{1,3})$/); // apostrofo gestito da m2
+  if(m1){orderNum=m1[1];cIdx=+m1[2];cTot=+m1[3];}
+  else if(m2){orderNum=m2[1];cIdx=+m2[2];}
+  else if(m3){orderNum=m3[1];}
+  else if(m4){
+    const afterDash=+m4[3],suffix=+m4[2];
+    const suffixNoPad=String(suffix).replace(/^0+/,'')||'0';
+    if(suffixNoPad===String(afterDash)||suffix===afterDash){orderNum=m4[1];cIdx=afterDash;}
+    else{orderNum=m4[1]+m4[2];cIdx=afterDash;}
+  } else {
+    const p=raw.split(/[\s_\-|,;']+/);
+    if(p.length>=2){orderNum=p[0].replace(/\D/g,'');const q=p[1].split('/');cIdx=+q[0];if(q[1])cTot=+q[1];}
+  }
+  return{orderNum,cIdx,cTot};
+}
+function resolveOrder(raw){
+  for(const[cn,cd] of Object.entries(S.clients))
+    if(cd.orders[raw])return{client:cn,order:cd.orders[raw],orderNum:raw};
+  for(let trim=1;trim<=2;trim++){
+    const s=raw.slice(0,-trim);if(s.length<4)break;
+    for(const[cn,cd] of Object.entries(S.clients))
+      if(cd.orders[s])return{client:cn,order:cd.orders[s],orderNum:s};
+  }
+  return null;
+}
+
+// ── MODAL SESSIONE ────────────────────────────────────
+function showModal(raw,source,orderNum,clientName,check){
+  pendingScan={raw,source};
+  let reason='';
+  if(check==='wrong-client')reason=`Il collo appartiene a <span class="mb">${clientName}</span><br>ma la sessione è per <span class="mb">${SESS.client}</span>.`;
+  else reason=`Il collo è dell'ordine <span class="mb">${orderNum}</span><br>ma la sessione è per l'ordine <span class="mb">${SESS.order}</span>.`;
+  document.getElementById('modalBody').innerHTML=reason+'<br><br>Vuoi registrarlo comunque?';
+  document.getElementById('modal').classList.add('show');
+  playBeep('alarm');flashScreen('rgba(255,74,74,.2)');
+}
+function modalAnswer(proceed){
+  document.getElementById('modal').classList.remove('show');
+  if(proceed&&pendingScan)processScan(pendingScan.raw,pendingScan.source,true);
+  pendingScan=null;
+}
+
+// ── CORE SCAN ─────────────────────────────────────────
+function processScan(raw,source='scanner',bypass=false){
+  const{orderNum:rawOrd,cIdx:rawIdx,cTot}=parseBarcode(raw);
+  let orderNum=rawOrd,cIdx=rawIdx;
+  if(!orderNum){
+    flashErr();playBeep('error');flashScreen('rgba(255,74,74,.15)');
+    setStatus(`❌ Formato non riconosciuto: "${raw.substring(0,25)}"`, 'err');
+    addLog(`Non riconosciuto: ${raw.substring(0,20)}`,'err');
+    return false;
+  }
+  const resolved=resolveOrder(orderNum);
+  let fClient=resolved?.client||null,fOrder=resolved?.order||null;
+  const resolvedNum=resolved?.orderNum||null;
+  // toast rimosso: fallback ordine silenzioso
+  if(resolved)orderNum=resolved.orderNum;
+  if(!fOrder){
+    const sim=findSim(orderNum);
+    flashErr();playBeep('error');flashScreen('rgba(255,74,74,.15)');
+    if(sim)showToast(`⚠️ Simile: ${sim.ord} (${sim.cl})`,'err');
+    setStatus(`❌ Ordine ${orderNum} non trovato${sim?' — Simile: '+sim.ord:''} [raw:"${raw.substring(0,15)}"]`, 'err');
+    addLog(`Ordine ${orderNum} sconosciuto (raw: ${raw.substring(0,20)})`,'err');
+    return false;
+  }
+  if(!bypass){
+    const sc=checkSession(orderNum,fClient);
+    if(sc==='wrong-client'){showModal(raw,source,orderNum,fClient,sc);return false;}
+    if(sc==='wrong-order'){showModal(raw,source,orderNum,fClient,sc);return false;}
+    // 'multi-order': stesso cliente, ordine diverso — procede silenzioso
+  }
+  const isPaused=!!S.paused[orderNum];
+  if(cIdx===null){
+    for(let i=1;i<=fOrder.total;i++){if(!fOrder.scanned.has(i)&&!fOrder.nd?.has(i)){cIdx=i;break;}}
+    if(cIdx===null){flashErr();playBeep('dup');setStatus(`⚠️ Ordine ${orderNum}: tutti i colli già scansionati!`,'warn');addLog(`Ordine ${orderNum}: già completo`,'dup');return false;}
+  }
+  if(cIdx<1||cIdx>fOrder.total){
+    flashErr();playBeep('error');
+    setStatus(`❌ Collo ${cIdx} fuori range (1–${fOrder.total})`,'err');
+    addLog(`Ordine ${orderNum}: collo ${cIdx} fuori range`,'err');
+    return false;
+  }
+  if(fOrder.scanned.has(cIdx)){
+    flashErr();playBeep('dup');flashScreen('rgba(255,140,0,.1)');
+    setStatus(`⚠️ Collo ${cIdx}/${fOrder.total} già scansionato! (${orderNum})`,'warn');
+    addLog(`Ordine ${orderNum}: collo ${cIdx} duplicato`,'dup');
+    return false;
+  }
+  if(fOrder.nd?.has(cIdx)){fOrder.nd.delete(cIdx);showToast(`ℹ️ Collo ${cIdx} era ND: ora risulta caricato`,'');}
+  fOrder.scanned.add(cIdx);flashOk();
+  // Determina tipo beep:
+  // - ordine corrente in sessione → multi_ok (beep lungo)
+  // - stesso cliente ordine diverso (multi ON) → multi_diff (doppio beep)
+  // - fuori sessione o bypass → ok normale
+  const isMultiDiff = SESS.active && multiOn && fClient===SESS.client && orderNum!==SESS.order;
+  const isSessionOrder = SESS.active && orderNum===SESS.order;
+  if(isPaused){
+    S.paused[orderNum].missing=S.paused[orderNum].missing.filter(x=>x!==cIdx);
+    if(!S.paused[orderNum].missing.length){delete S.paused[orderNum];showToast(`✅ Ordine pausa ${orderNum} completato!`,'complete');playBeep('complete');}
+    else playBeep(isMultiDiff?'multi_diff':isSessionOrder?'multi_ok':'ok');
+  } else {
+    playBeep(isMultiDiff?'multi_diff':isSessionOrder?'multi_ok':'ok');
+  }
+  const ndCount=fOrder.nd?.size||0;const rem=fOrder.total-fOrder.scanned.size-ndCount;
+  const clientTag = (!SESS.active||fClient!==SESS.client) ? ` [${fClient}]` :
+    (isMultiDiff ? ` [Ord.${orderNum}]` : '');
+  if(rem===0){
+    setStatus(`✅ Ordine ${orderNum} COMPLETATO! Tutti i ${fOrder.total} colli.${clientTag}`,'ok');
+    if(!isPaused){showToast(`🎉 Ordine ${orderNum} completato!`,'complete');playBeep('complete');}
+    addLog(`Ordine ${orderNum}: COMPLETATO ✓`,'ok');
+  } else {
+    const missList=[];for(let i=1;i<=fOrder.total;i++)if(!fOrder.scanned.has(i)&&!fOrder.nd?.has(i))missList.push(i);
+    const missStr=missList.length<=15?missList.join(', '):missList.slice(0,15).join(', ')+'…';
+    setStatus(`✅ Collo ${cIdx}/${fOrder.total} — mancano ${rem}: [${missStr}]${clientTag}`,'ok');
+    addLog(`${orderNum}: collo ${cIdx}/${fOrder.total} ✓`,'ok');
+  }
+  if(clientDone(fClient))showToast(`🏆 Cliente "${fClient}" completato!`,'complete');
+  renderAll();highlightCollo(orderNum,cIdx);saveState();
+  if(source==='scanner')setTimeout(()=>document.getElementById('scanInput').focus(),50);
+  return true;
+}
+
+// ── PAUSE / RESUME ────────────────────────────────────
+function pauseOrder(ord,cl){
+  const o=S.clients[cl]?.orders[ord];if(!o)return;
+  const miss=[];for(let i=1;i<=o.total;i++)if(!o.scanned.has(i)&&!o.nd?.has(i))miss.push(i);
+  if(!miss.length){showToast('Ordine già completo','err');return;}
+  S.paused[ord]={clientName:cl,missing:[...miss]};
+  playBeep('pause');addLog(`Ordine ${ord} in PAUSA — ${miss.length} colli mancanti`,'psd');
+  showToast(`⏸ Ordine ${ord} in pausa`,'paused');renderAll();saveState();
+}
+function resumeOrder(ord){
+  delete S.paused[ord];
+  addLog(`Ordine ${ord}: pausa rimossa`,'ok');showToast(`▶ Ordine ${ord} ripreso`,'ok');
+  renderAll();saveState();
+}
+
+// ── SIMILARITY ────────────────────────────────────────
+function findSim(q){
+  let best=null,bs=0;
+  for(const[cn,cd] of Object.entries(S.clients))
+    for(const on of Object.keys(cd.orders)){const s=simScore(q,on);if(s>0.6&&s>bs){bs=s;best={ord:on,cl:cn};}}
+  return best;
+}
+function simScore(a,b){
+  if(a===b)return 1;const lo=a.length>b.length?a:b,sh=a.length>b.length?b:a;
+  if(!lo.length)return 1;let m=0;for(let i=0;i<sh.length;i++)if(sh[i]===lo[i])m++;return m/lo.length;
+}
+
+// ── RENDER ────────────────────────────────────────────
+function renderAll(){
+  updateTopBar();renderOrdini();renderPausa();updateReportStats();
+  if(SESS.active)refreshSessProg();
+}
+function updateTopBar(){
+  const tc=totColli(),sc=scanColli();
+  document.getElementById('hColli').textContent=`${sc}/${tc}`;
+  const np=Object.keys(S.paused).length;
+  document.getElementById('hPausa').textContent=np;
+  const pb=document.getElementById('pauseBadge');
+  pb.textContent=` (${np})`;pb.style.display=np>0?'inline':'none';
+}
+function renderOrdini(){
+  const inner=document.getElementById('ordiniInner');
+  if(!Object.keys(S.clients).length){
+    inner.innerHTML='<div style="text-align:center;padding:50px 20px;color:var(--muted);font-family:\'IBM Plex Mono\',monospace;font-size:.8rem;">📦 Carica prima la lista Excel</div>';
+    return;
+  }
+  const td=doneOrders(),to=totOrders();
+  let html='';
+  if(td===to&&to>0)html+=`<div class="complete-banner">🏆 CARICO COMPLETATO — tutti i ${to} ordini!</div>`;
+  html+=`<div class="filter-row">
+    <button class="fbtn ${S.filter==='all'?'active':''}" onclick="setFilter('all')">Tutti</button>
+    <button class="fbtn ${S.filter==='pending'?'active':''}" onclick="setFilter('pending')">Da completare</button>
+    <button class="fbtn ${S.filter==='complete'?'active':''}" onclick="setFilter('complete')">Completati</button>
+    <button class="fbtn pf ${S.filter==='paused'?'active':''}" onclick="setFilter('paused')">⏸ In pausa</button>
+  </div>`;
+  for(const[cn,cd] of Object.entries(S.clients)){
+    const ords=cd.orders,oc=Object.keys(ords).length;
+    const dc=Object.values(ords).filter(o=>(o.scanned.size+(o.nd?.size||0))>=o.total).length;
+    const cs=Object.values(ords).reduce((a,o)=>a+o.scanned.size,0);
+    const ct=Object.values(ords).reduce((a,o)=>a+o.total,0);
+    const done=dc===oc,part=cs>0&&!done,hasp=Object.keys(ords).some(o=>S.paused[o]);
+    if(S.filter==='complete'&&!done)continue;
+    if(S.filter==='pending'&&done)continue;
+    if(S.filter==='paused'&&!hasp)continue;
+    const bc=done?'bd':part?'bp':'bn';
+    const bt=done?'✓ COMPLETO':part?`${dc}/${oc} ordini`:'DA INIZIARE';
+    const cc=hasp?'hasp':done?'done':part?'part':'';
+    html+=`<div class="client-card ${cc}">
+      <div class="cc-header" onclick="toggleCC('${escH(cn)}')">
+        <div class="cc-name">${escH(cn)}<span class="cc-badge ${bc}">${bt}</span>${hasp?'<span style="color:var(--pause)">⏸</span>':''}</div>
+        <div class="cc-right"><div class="cc-counts">${cs}/${ct} colli</div><div class="cc-arrow" id="cca-${escId(cn)}">▾</div></div>
+      </div>
+      <div class="order-list" id="ccl-${escId(cn)}">`;
+    for(const[on,od] of Object.entries(ords)){
+      const sc=od.scanned.size,ndN=(od.nd?.size||0),tot=od.total,odone=(sc+ndN)>=tot,ip=!!S.paused[on];
+      const miss=ip?S.paused[on].missing:[];
+      html+=`<div class="order-item ${ip?'paused':''}">
+        <div class="oi-top">
+          <div class="oi-num">${on}${ip?'<span class="oi-pbadge">⏸ PAUSA</span>':''}</div>
+          <div class="oi-actions">
+            <div class="oi-count"><span class="sc">${sc}</span><span class="tc">/${tot}</span>${ndN>0?'<span style="color:#a064ff;font-size:.7rem;margin-left:3px;">+'+ndN+'ND</span>':''} ${odone?'✓':''}</div>
+            ${!odone?(ip?`<button class="btn-unpause" onclick="resumeOrder('${on}')">▶</button>`:`<button class="btn-pause" onclick="pauseOrder('${on}','${escH(cn)}')">⏸</button>`):''}
+          </div>
+        </div>
+        <div class="oi-desc">${escH(od.desc)}</div>
+        ${!odone?`<div class="oi-spunta">
+          <input type="number" min="1" max="${tot}" placeholder="N° collo (es. 18)" inputmode="numeric"
+            onkeydown="if(event.key==='Enter'){quickSpunta('${on}','${escH(cn)}',this.value);this.value='';}">
+          <button class="btn-spunta" onclick="quickSpuntaBtn('${on}','${escH(cn)}',this.previousElementSibling)">✓</button>
+        </div>`:''}
+        <div class="colli-grid">`;
+      for(let i=1;i<=tot;i++){
+        const cls=od.scanned.has(i)?'done':(od.nd?.has(i))?'nd':(ip&&miss.includes(i))?'miss':'';
+        const hasInfo=!!(P[on]&&P[on][i]);
+        html+=`<div class="collo ${cls}${hasInfo?' has-info':''}" id="collo-${on}-${i}" onclick="colloTap('${on}','${escH(cn)}',${i})">${i}</div>`;
+      }
+      html+=`</div></div>`;
+    }
+    html+=`</div></div>`;
+  }
+  inner.innerHTML=html;
+}
+function renderPausa(){
+  const inner=document.getElementById('pausaInner');
+  const entries=Object.entries(S.paused);
+  if(!entries.length){inner.innerHTML='<div class="pausa-empty">⏸ Nessun ordine in pausa</div>';return;}
+  inner.innerHTML=entries.map(([on,d])=>`
+    <div class="pausa-card">
+      <div class="pc-top"><div class="pc-ord">Ordine ${on}</div></div>
+      <div class="pc-cl">${escH(d.clientName)}</div>
+      <div class="pc-miss">Colli mancanti: ${d.missing.join(', ')}</div>
+      <button class="btn-riprendi" onclick="resumeOrder('${on}')">▶ RIPRENDI</button>
+    </div>`).join('');
+}
+function toggleCC(name){
+  const el=document.getElementById('ccl-'+escId(name));
+  const ar=document.getElementById('cca-'+escId(name));
+  if(!el)return;
+  const h=el.style.display==='none';
+  el.style.display=h?'block':'none';ar.textContent=h?'▾':'▸';
+}
+function setFilter(f){S.filter=f;renderOrdini();}
+function highlightCollo(ord,idx){
+  const el=document.getElementById(`collo-${ord}-${idx}`);
+  if(el){el.classList.add('hi');setTimeout(()=>el.classList.remove('hi'),700);el.scrollIntoView({behavior:'smooth',block:'nearest'});}
+}
+
+// ── LOG ──────────────────────────────────────────────
+function addLog(msg,type){
+  const now=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const empty=document.querySelector('#logList .log-empty');
+  if(empty)empty.remove();
+  const d=document.createElement('div');d.className=`log-item ${type}`;
+  d.innerHTML=`<div class="ldot"></div><span>${msg}</span><span class="ltime">${now}</span>`;
+  const l=document.getElementById('logList');l.insertBefore(d,l.firstChild);
+}
+function clearLog(){document.getElementById('logList').innerHTML='<div class="log-empty">Nessuna scansione registrata</div>';}
+
+// ── UI HELPERS ────────────────────────────────────────
+function setStatus(m,t){const e=document.getElementById('scanStatus');e.textContent=m;e.className='scan-status '+t;}
+function flashOk(){const i=document.getElementById('scanInput');i.classList.remove('fok','ferr');void i.offsetWidth;i.classList.add('fok');setTimeout(()=>i.classList.remove('fok'),500);}
+function flashErr(){const i=document.getElementById('scanInput');i.classList.remove('fok','ferr');void i.offsetWidth;i.classList.add('ferr');setTimeout(()=>i.classList.remove('ferr'),500);}
+let flashT;
+function flashScreen(color){
+  const el=document.getElementById('errFlash');
+  el.style.background=color;el.classList.add('show');
+  clearTimeout(flashT);flashT=setTimeout(()=>el.classList.remove('show'),350);
+}
+let ttimer;
+function showToast(msg,type){
+  const t=document.getElementById('toast');t.textContent=msg;t.className='show '+(type||'');
+  clearTimeout(ttimer);ttimer=setTimeout(()=>t.className='',3200);
+}
+
+// ── MATH HELPERS ─────────────────────────────────────
+function totOrders(){return Object.values(S.clients).reduce((a,c)=>a+Object.keys(c.orders).length,0);}
+function totColli(){return Object.values(S.clients).reduce((a,c)=>a+Object.values(c.orders).reduce((b,o)=>b+o.total,0),0);}
+function scanColli(){return Object.values(S.clients).reduce((a,c)=>a+Object.values(c.orders).reduce((b,o)=>b+o.scanned.size,0),0);}
+function doneOrders(){return Object.values(S.clients).reduce((a,c)=>a+Object.values(c.orders).filter(o=>(o.scanned.size+(o.nd?.size||0))>=o.total).length,0);}
+function clientDone(n){const c=S.clients[n];return c?Object.values(c.orders).every(o=>(o.scanned.size+(o.nd?.size||0))>=o.total):false;}
+function escH(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function escId(s){return String(s).replace(/[^a-zA-Z0-9]/g,'_');}
+
+// ── COLLO TAP ─────────────────────────────────────────
+function colloTap(ord,cl,idx){
+  const o=S.clients[cl]?.orders[ord];if(!o)return;
+  // Se c'è info PDF OPPURE il collo è già ND → usa modal collo (mostra btn ND)
+  if((P[ord]&&P[ord][idx])||o.nd?.has(idx)){showColloModal(ord,cl,idx);}
+  else{showColloModal(ord,cl,idx);} // sempre modal collo per avere btn ND disponibile
+}
+
+// ── MODAL COLLO INFO (PDF) ────────────────────────────
+function showColloModal(ord,cl,idx){
+  const info=P[ord]?.[idx]||'';
+  let nome=info,dim='',attrsHtml='';
+  if(info){
+    const attrStart=info.search(/\s+(?:Colore|Tipo|Verso|Presenza|Luce|Imballo|Rivestimento|CONTENUTO)/);
+    if(attrStart>-1){
+      nome=info.substring(0,attrStart).trim();
+      const rawAttrs=info.substring(attrStart).trim();
+      attrsHtml=rawAttrs.split(';').map(a=>a.trim()).filter(Boolean).map(a=>{
+        const eq=a.indexOf('=');return eq>-1?`<b>${escH(a.substring(0,eq))}:</b> ${escH(a.substring(eq+1))}`:escH(a);
+      }).join('<br>');
+    }
+    const dimParts=nome.match(/(?:P\.\d+|H\.\d+|L\.\d+|Ø\d+|sp\.\d+)/g);
+    if(dimParts)dim=dimParts.join('  ');
+  }
+  document.getElementById('colloOrd').textContent=`Ordine ${ord} — ${cl}`;
+  document.getElementById('colloIdx').textContent=`Collo ${idx}`;
+  document.getElementById('colloNome').textContent=nome||'—';
+  document.getElementById('colloDim').textContent=dim;
+  document.getElementById('colloAttrs').innerHTML=attrsHtml||'';
+  const o=S.clients[cl]?.orders[ord];
+  const alreadyDone=o?.scanned.has(idx);
+  const alreadyNd=o?.nd?.has(idx)||false;
+  const actionBtn=document.getElementById('btnColloAction');
+  actionBtn.textContent=alreadyDone?'↩ De-spunta':'✓ Spunta';
+  actionBtn.className=alreadyDone?'btn-collo-despunta':'btn-collo-spunta';
+  actionBtn.disabled=alreadyNd;
+  actionBtn.onclick=()=>{closeColloModal();showSpuntaModal(ord,cl,idx);};
+  const ndBtn=document.getElementById('btnColloNd');
+  ndBtn.textContent=alreadyNd?'↩ Rimuovi ND':'ND — Non caricato';
+  ndBtn.className=alreadyNd?'btn-collo-nd-rem':'btn-collo-nd';
+  ndBtn.disabled=alreadyDone;
+  ndBtn.onclick=()=>{closeColloModal();toggleNd(ord,cl,idx);};
+  document.getElementById('modalCollo').classList.add('show');
+}
+function closeColloModal(){document.getElementById('modalCollo').classList.remove('show');}
+function colloNdAction(){const b=document.getElementById('btnColloNd');if(b&&b.onclick){b.onclick();}} // fallback — onclick viene settato da showColloModal()
+function colloModalAction(){const btn=document.getElementById('btnColloAction');if(btn&&btn.onclick){btn.onclick();}} // fallback — di norma onclick viene settato da showColloModal()
+
+// ── ND — Non caricato ───────────────────────────────
+function toggleNd(ord,cl,idx){
+  const o=S.clients[cl]?.orders[ord];if(!o)return;
+  if(!o.nd)o.nd=new Set();
+  const wasNd=o.nd.has(idx);
+  if(wasNd){
+    // rimuovi ND
+    o.nd.delete(idx);
+    addLog(`${ord}: collo ${idx} ND rimosso`,'dup');
+    showToast(`↩ Collo ${idx} ND rimosso`,'err');playBeep('dup');
+  } else {
+    // se già spuntato non si può mettere ND
+    if(o.scanned.has(idx)){showToast(`⚠️ Collo ${idx} già scansionato`,'err');return;}
+    o.nd.add(idx);
+    // rimuovi dai missing se in pausa
+    if(S.paused[ord]){
+      S.paused[ord].missing=S.paused[ord].missing.filter(x=>x!==idx);
+      if(!S.paused[ord].missing.length){delete S.paused[ord];showToast(`✅ Ordine ${ord} pausa completato!`,'complete');playBeep('complete');}
+    }
+    addLog(`${ord}: collo ${idx} marcato ND`,'psd');
+    showToast(`🟣 Collo ${idx} — ND`,'');
+    playBeep('pause');
+    // controlla se ordine completato (scanned+nd >= total)
+    const tot=o.total,sc=o.scanned.size,nd=o.nd.size;
+    if(sc+nd>=tot){
+      showToast(`✅ Ordine ${ord} completato (con ND)!`,'complete');playBeep('complete');
+      addLog(`${ord}: COMPLETATO (${nd} ND) ✓`,'ok');
+    }
+    if(clientDone(cl))showToast(`🏆 Cliente "${cl}" completato!`,'complete');
+  }
+  renderAll();saveState();
+}
+
+// ── SPUNTA MANUALE ────────────────────────────────────
+let _spuntaPending=null;
+function showSpuntaModal(ord,cl,idx){
+  const o=S.clients[cl]?.orders[ord];if(!o)return;
+  // Se collo è ND, apri modal collo invece di spunta diretta
+  if(o.nd?.has(idx)){showColloModal(ord,cl,idx);return;}
+  const alreadyDone=o.scanned.has(idx);
+  _spuntaPending={ord,cl,idx,remove:alreadyDone};
+  document.getElementById('spuntaIcon').textContent=alreadyDone?'↩️':'✅';
+  const titleEl=document.getElementById('spuntaTitle');
+  titleEl.textContent=alreadyDone?`DE-SPUNTA COLLO ${idx}`:`SPUNTA COLLO ${idx}`;
+  titleEl.className='spunta-title '+(alreadyDone?'remove':'add');
+  document.getElementById('spuntaBody').innerHTML=
+    `Ordine <b>${ord}</b> — ${escH(cl)}<br>${alreadyDone?'Rimuovere la scansione del collo <b>'+idx+'</b>?':'Registrare il collo <b>'+idx+'/'+o.total+'</b> come scansionato?'}`;
+  const btnSi=document.getElementById('btnSpuntaSi');
+  btnSi.className=alreadyDone?'btn-spunta-si-rem':'btn-spunta-si-add';
+  btnSi.textContent=alreadyDone?'↩ Rimuovi':'✓ Spunta';
+  document.getElementById('modalSpunta').classList.add('show');
+}
+function closeSpunta(){document.getElementById('modalSpunta').classList.remove('show');_spuntaPending=null;}
+function confirmSpunta(){
+  if(!_spuntaPending){closeSpunta();return;}
+  const{ord,cl,idx,remove}=_spuntaPending;closeSpunta();
+  const o=S.clients[cl]?.orders[ord];if(!o)return;
+  if(remove){
+    if(!o.scanned.has(idx)){showToast('Collo non presente','err');return;}
+    o.scanned.delete(idx);
+    if(S.paused[ord]&&!S.paused[ord].missing.includes(idx)){
+      S.paused[ord].missing.push(idx);S.paused[ord].missing.sort((a,b)=>a-b);
+    }
+    addLog(`${ord}: collo ${idx} DE-SPUNTATO (manuale)`,'dup');
+    showToast(`↩ Collo ${idx} rimosso da ${ord}`,'err');playBeep('dup');
+  } else {
+    if(o.scanned.has(idx)){showToast(`⚠️ Collo ${idx} già scansionato!`,'err');playBeep('dup');return;}
+    // rimuovi ND se presente (spunta manuale prevale su ND)
+    if(o.nd?.has(idx))o.nd.delete(idx);
+    o.scanned.add(idx);
+    if(S.paused[ord]){
+      S.paused[ord].missing=S.paused[ord].missing.filter(x=>x!==idx);
+      if(!S.paused[ord].missing.length){delete S.paused[ord];showToast(`✅ Ordine ${ord} pausa completato!`,'complete');playBeep('complete');}
+    }
+    const rem=o.total-o.scanned.size;
+    if(rem===0){showToast(`🎉 Ordine ${ord} COMPLETATO!`,'complete');playBeep('complete');addLog(`${ord}: COMPLETATO ✓ (manuale)`,'ok');}
+    else{showToast(`✅ Collo ${idx}/${o.total} spuntato`,'ok');playBeep('ok');addLog(`${ord}: collo ${idx}/${o.total} ✓ (manuale)`,'ok');}
+    if(clientDone(cl))showToast(`🏆 Cliente "${cl}" completato!`,'complete');
+  }
+  renderAll();saveState();
+}
+function quickSpunta(ord,cl,val){
+  const idx=parseInt(val);
+  const o=S.clients[cl]?.orders[ord];
+  if(!o||isNaN(idx)||idx<1||idx>o.total){showToast(`❌ Collo non valido (1–${o?.total||'?'})`,'err');playBeep('error');return;}
+  showSpuntaModal(ord,cl,idx);
+}
+function quickSpuntaBtn(ord,cl,input){quickSpunta(ord,cl,input.value);input.value='';}
+
+// ── RICONOSCI PACCO ───────────────────────────────────
+function openRic(){
+  document.getElementById('ricInput').value='';
+  const r=document.getElementById('ricResult');r.style.display='none';r.className='ric-result';
+  document.getElementById('ricCamSection').style.display='none';
+  document.getElementById('btnRicCamToggle').textContent='📷 Usa fotocamera';
+  document.getElementById('modalRic').classList.add('show');
+  setTimeout(()=>document.getElementById('ricInput').focus(),200);
+}
+function closeRic(){
+  stopRicCamera();
+  document.getElementById('ricCamSection').style.display='none';
+  document.getElementById('modalRic').classList.remove('show');
+  if(document.getElementById('imode-scanner').classList.contains('active'))
+    setTimeout(()=>document.getElementById('scanInput').focus(),100);
+}
+function toggleRicCam(){
+  const sec=document.getElementById('ricCamSection');
+  const btn=document.getElementById('btnRicCamToggle');
+  const open=sec.style.display==='none';
+  sec.style.display=open?'block':'none';
+  btn.textContent=open?'📷 Chiudi fotocamera':'📷 Usa fotocamera';
+  if(!open)stopRicCamera();
+}
+function startRicCamera(){
+  startCamera('ricCamVideo',handleRicCamScan,'ric');
+}
+async function flipRicCamera(){
+  if(allDevices.length>1){
+    deviceIndex=(deviceIndex+1)%allDevices.length;
+    stopRicCamera(true);
+    await new Promise(r=>setTimeout(r,300));
+    startRicCamera();
+  }
+}
+function riconosciPacco(raw){
+  const res=document.getElementById('ricResult');
+  const cnt=document.getElementById('ricResultContent');
+  const{orderNum,cIdx,cTot}=parseBarcode(raw);
+  if(!orderNum){
+    res.className='ric-result err';res.style.display='block';
+    cnt.innerHTML=`<div class="ric-res-err">❌ Formato non riconosciuto: "${raw.substring(0,30)}"</div>`;
+    playBeep('error');return;
+  }
+  const resolved=resolveOrder(orderNum);
+  if(!resolved){
+    res.className='ric-result err';res.style.display='block';
+    cnt.innerHTML=`<div class="ric-res-err">❌ Ordine <b>${orderNum}</b> non trovato in lista</div>`;
+    playBeep('error');return;
+  }
+  const{client,order,orderNum:on}=resolved;
+  const sc=order.scanned.size,tot=order.total,rem=tot-sc,ip=!!S.paused[on];
+  const pct=tot>0?Math.round(sc/tot*100):0;
+  const colloInfo=cIdx?`Collo <b>${cIdx}</b>${cTot?' di '+cTot:''} · `:'';
+  const statusColor=sc===tot?'var(--ok)':ip?'var(--pause)':'var(--warn)';
+  const statusLabel=sc===tot?'✅ COMPLETATO':ip?'⏸ IN PAUSA':`⏳ ${rem} colli mancanti`;
+  res.className='ric-result ok';res.style.display='block';
+  cnt.innerHTML=`
+    <div class="ric-res-client">📦 ${escH(client)}</div>
+    <div class="ric-res-order">Ordine: ${on}</div>
+    <div class="ric-res-colli">${colloInfo}${sc}/${tot} colli scansionati (${pct}%)</div>
+    <div class="ric-res-colli" style="color:${statusColor}">${statusLabel}</div>
+    ${order.desc?`<div class="ric-res-desc">${escH(order.desc)}</div>`:''}
+  `;
+  playBeep('ok');document.getElementById('ricInput').value='';document.getElementById('ricInput').focus();
+}
+
+// ── PIANO DI CARICO PDF ───────────────────────────────
+let P={};
+const LS_PIANO='scanner_piano_v2';
+const LS_SYNC='scanner_sync_session';
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+document.getElementById('pdfInput').addEventListener('change',function(e){
+  if(!e.target.files[0])return;parsePianoPDF(e.target.files[0]);e.target.value='';
+});
+async function parsePianoPDF(file){
+  const st=document.getElementById('pdfStatus');
+  st.className='pdf-status';st.textContent='⏳ Elaborazione PDF...';
+  document.getElementById('pdfOrdList').innerHTML='';
+  try{
+    const buf=await file.arrayBuffer();
+    const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+    const newData={};
+    for(let p=1;p<=pdf.numPages;p++){
+      const page=await pdf.getPage(p);
+      const tc=await page.getTextContent();
+      const items=tc.items.map(i=>({str:i.str.trim(),x:i.transform[4],y:i.transform[5]})).filter(i=>i.str.length>0);
+      items.sort((a,b)=>b.y-a.y||a.x-b.x);
+      const lines=[];let curY=null,curLine=[];
+      for(const it of items){
+        if(curY===null||Math.abs(it.y-curY)>3){if(curLine.length)lines.push(curLine.map(x=>x.str).join(' '));curLine=[it];curY=it.y;}
+        else curLine.push(it);
+      }
+      if(curLine.length)lines.push(curLine.map(x=>x.str).join(' '));
+      const ordM=lines.join('\n').match(/Ord:\s*(\d+)/);if(!ordM)continue;
+      const ordNum=ordM[1];if(!newData[ordNum])newData[ordNum]={};
+      let inColli=false,block=[];
+      for(const line of lines){
+        const l=line.trim();if(!l)continue;
+        if(/Codice\s+Qta\s+Descrizione/.test(l)&&/Colli/.test(l)){inColli=true;block=[];continue;}
+        if(/TOTALE COLLI|CONTINUA A PAGINA/.test(l)){inColli=false;continue;}
+        if(!inColli)continue;
+        block.push(l);
+        const etM=l.match(/etichette\s+nr\.\s+([\d,\s]+)/i);
+        if(etM){
+          const nums=etM[1].split(',').map(x=>parseInt(x.trim())).filter(n=>!isNaN(n)&&n>0);
+          let raw=block.join(' ');
+          raw=raw.replace(/etichette\s+nr\.\s+[\d,\s]+/gi,'');
+          raw=raw.replace(/\([TC]\)\s*\*?M?\*?\s*/g,'');
+          raw=raw.replace(/^\s*[A-Z0-9\|\-\:\/]+\s+[\d\.]+\s+/,'');
+          raw=raw.replace(/\s+FM\s+\d+\s*$/,'').replace(/\s+\d+\s*$/,'');
+          raw=raw.replace(/\s+/g,' ').trim();
+          nums.forEach(n=>{if(!newData[ordNum][n])newData[ordNum][n]=raw;});
+          block=[];
         }
-      });
-      return data;
+      }
     }
+    for(const[ord,colls] of Object.entries(newData))P[ord]=Object.assign(P[ord]||{},colls);
+    savePiano();renderAll();renderPdfPage();
+    const tot=Object.values(P).reduce((a,c)=>a+Object.keys(c).length,0);
+    st.className='pdf-status ok';
+    st.textContent=`✅ Piano caricato: ${Object.keys(newData).length} ordini, ${tot} colli totali`;
+    showToast(`📄 Piano caricato: ${Object.keys(newData).length} ordini`,'ok');playBeep('ok');
+  }catch(e){
+    st.className='pdf-status err';st.textContent='❌ Errore: '+e.message;
+    showToast('❌ Errore PDF: '+e.message,'err');
+  }
+}
+function savePiano(){try{localStorage.setItem(LS_PIANO,JSON.stringify(P));}catch(e){}}
+function loadPiano(){try{const r=localStorage.getItem(LS_PIANO);if(r)P=JSON.parse(r);}catch(e){P={};}}
+function renderPdfPage(){
+  const list=document.getElementById('pdfOrdList');if(!list)return;
+  if(!Object.keys(P).length){list.innerHTML='';return;}
+  let html='';
+  for(const[ord,colli] of Object.entries(P)){
+    const n=Object.keys(colli).length;
+    const inExcel=Object.values(S.clients).some(c=>c.orders[ord]);
+    html+=`<div class="pdf-ord-item"><div class="pdf-ord-num">Ord. ${ord}</div><div class="pdf-ord-info ${inExcel?'ok':'warn'}">${n} colli · ${inExcel?'✓ in lista Excel':'⚠️ non in lista Excel'}</div></div>`;
+  }
+  list.innerHTML=html;
+}
 
-    function populateClients() {
-      const select = document.getElementById('clientSelect');
-      select.innerHTML = '<option value="">-- Seleziona Cliente --</option>';
-
-      Object.keys(clientsData).sort().forEach(client => {
-        const opt = document.createElement('option');
-        opt.value = client;
-        opt.textContent = client;
-        select.appendChild(opt);
-      });
+// ── LOCAL STORAGE ─────────────────────────────────────
+const LS_KEY='scanner_carico_v1';
+function saveState(){
+  try{
+    const data={clients:{},paused:S.paused,filter:S.filter,
+      sess:{active:SESS.active,client:SESS.client,order:SESS.order},savedAt:new Date().toISOString()};
+    for(const[cn,cd] of Object.entries(S.clients)){
+      data.clients[cn]={orders:{}};
+      for(const[on,od] of Object.entries(cd.orders))
+        data.clients[cn].orders[on]={total:od.total,scanned:[...od.scanned],nd:[...(od.nd||[])],desc:od.desc};
     }
-
-    // ====================== SELEZIONE CLIENTE ======================
-    document.getElementById('clientSelect').addEventListener('change', (e) => {
-      currentClient = e.target.value;
-      if (!currentClient) return;
-
-      const orderSelect = document.getElementById('orderSelect');
-      orderSelect.innerHTML = '<option value="">-- Seleziona Codice Ordine --</option>';
-
-      Object.keys(clientsData[currentClient]).forEach(order => {
-        const opt = document.createElement('option');
-        opt.value = order;
-        opt.textContent = order;
-        orderSelect.appendChild(opt);
-      });
-    });
-
-    // ====================== AVVIO SESSIONE ======================
-    document.getElementById('startSessionBtn').addEventListener('click', () => {
-      currentOrder = document.getElementById('orderSelect').value;
-
-      if (!currentClient || !currentOrder) {
-        alert("Seleziona prima un cliente e un codice ordine");
-        return;
-      }
-
-      document.getElementById('clientSection').classList.add('hidden');
-      document.getElementById('scanSection').classList.remove('hidden');
-
-      document.getElementById('sessionInfo').innerHTML = `
-        Cliente: <strong>${currentClient}</strong><br>
-        Ordine: <strong>${currentOrder}</strong>
-      `;
-    });
-
-    // ====================== SCANSIONE ======================
-    const scanInput = document.getElementById('scanInput');
-    const scanResult = document.getElementById('scanResult');
-
-    scanInput.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') {
-        const result = parseBarcode(scanInput.value);
-        handleScan(result);
-        scanInput.value = '';
-        scanInput.focus();
-      }
-    });
-
-    function handleScan(result) {
-      if (!result || !result.success) {
-        scanResult.className = 'scan-result err';
-        scanResult.textContent = "❌ Codice non riconosciuto";
-        return;
-      }
-
-      if (result.orderNum !== currentOrder) {
-        scanResult.className = 'scan-result err';
-        scanResult.textContent = `⚠️ Questo codice appartiene a un altro ordine (${result.orderNum})`;
-        return;
-      }
-
-      const orderData = clientsData[currentClient][currentOrder];
-
-      if (result.collarNum) {
-        if (orderData.scanned.has(result.collarNum)) {
-          scanResult.className = 'scan-result err';
-          scanResult.textContent = `⚠️ Collo ${result.collarNum} già scansionato`;
+    localStorage.setItem(LS_KEY,JSON.stringify(data));updateSaveInfo();
+  }catch(e){}
+}
+function loadState(){
+  try{
+    const raw=localStorage.getItem(LS_KEY);if(!raw)return false;
+    const data=JSON.parse(raw);
+    if(!data.clients||!Object.keys(data.clients).length)return false;
+    S.clients={};
+    for(const[cn,cd] of Object.entries(data.clients)){
+      S.clients[cn]={orders:{}};
+      for(const[on,od] of Object.entries(cd.orders))
+        S.clients[cn].orders[on]={total:od.total,scanned:new Set(od.scanned||[]),nd:new Set(od.nd||[]),desc:od.desc||''};
+    }
+    S.paused=data.paused||{};S.filter=data.filter||'all';
+    if(data.sess?.active){SESS.active=data.sess.active;SESS.client=data.sess.client;SESS.order=data.sess.order;}
+    return data.savedAt||true;
+  }catch(e){return false;}
+}
+function clearSaved(){
+  if(!confirm('Cancellare tutti i dati salvati?'))return;
+  localStorage.removeItem(LS_KEY);localStorage.removeItem(LS_PIANO);localStorage.removeItem(LS_SYNC);
+  S.clients={};S.paused={};S.filter='all';P={};
+  SESS.active=false;SESS.client=null;SESS.order=null;
+  renderAll();populateSelects();updateSessionUI();updateSaveInfo();updateReportStats();
+  document.getElementById('topSub').textContent='Nessuna lista caricata';
+  document.getElementById('pdfStatus').textContent='Nessun piano caricato';
+  document.getElementById('pdfOrdList').innerHTML='';
+  showToast('🗑 Dati cancellati','err');
+}
+function updateSaveInfo(){
+  const el=document.getElementById('saveInfo');if(!el)return;
+  try{
+    const raw=localStorage.getItem(LS_KEY);
+    if(!raw){el.textContent='Nessun dato salvato in locale.';return;}
+    const data=JSON.parse(raw);
+    const nc=Object.keys(data.clients||{}).length;
+    const no=Object.values(data.clients||{}).reduce((a,c)=>a+Object.keys(c.orders).length,0);
+    const date=data.savedAt?new Date(data.savedAt).toLocaleString('it-IT'):'—';
+    el.textContent=`${nc} clienti · ${no} ordini salvati\nUltimo salvataggio: ${date}`;
+  }catch(e){el.textContent='Errore lettura dati.';}
+}
+function dismissBanner(){document.getElementById('restoreBanner').classList.remove('show');}
+function updateReportStats(){
+  const orders=Object.values(S.clients).flatMap(c=>Object.entries(c.orders));
+  const comp=orders.filter(([,o])=>(o.scanned.size+(o.nd?.size||0))>=o.total).length;
+  const paused=Object.keys(S.paused).length,inc=orders.length-comp;
+  const rc=document.getElementById('rStatComp'),ri=document.getElementById('rStatInc'),rp=document.getElementById('rStatPause');
+  if(rc)rc.textContent=comp;if(ri)ri.textContent=inc;if(rp)rp.textContent=paused;
+  const btnR=document.getElementById('btnReport'),info=document.getElementById('reportInfo');
+  if(!orders.length){if(btnR)btnR.disabled=true;if(info)info.textContent='Carica una lista Excel per generare il report.';}
+  else{
+    if(btnR)btnR.disabled=false;
+    const sc=orders.reduce((a,[,o])=>a+o.scanned.size,0),tot=orders.reduce((a,[,o])=>a+o.total,0);
+    if(info)info.textContent=`${orders.length} ordini · ${sc}/${tot} colli\n${comp} completati · ${inc} incompleti · ${paused} in pausa`;
+  }
+}
+function downloadReport(){
+  try{
+    const wb=XLSX.utils.book_new();
+    const dateStr=new Date().toLocaleDateString('it-IT').replace(/\//g,'-');
+    // Intestazioni
+    const hComp=['Cliente','Ordine','Colli Totali','Spuntati','N° ND','Colli ND','Descrizione'];
+    const hInc =['Cliente','Ordine','Colli Totali','Spuntati','N° ND','Colli ND','N° Mancanti','Colli Mancanti','Descrizione'];
+    const hPsd =['Ordine','Cliente','Colli Totali','Spuntati','N° ND','Colli ND','N° Mancanti','Colli Mancanti','Descrizione'];
+    const comp=[hComp],inc=[hInc],psd=[hPsd];
+    for(const[cn,cd] of Object.entries(S.clients)){
+      for(const[on,od] of Object.entries(cd.orders)){
+        const sc=od.scanned.size;
+        const ndList=[...(od.nd||[])].sort((a,b)=>a-b);
+        const ndN=ndList.length;
+        const ndStr=ndList.join(', ');
+        const done=(sc+ndN)>=od.total;
+        if(done){
+          comp.push([cn,on,od.total,sc,ndN,ndStr,od.desc]);
         } else {
-          orderData.scanned.add(result.collarNum);
-          scanResult.className = 'scan-result ok';
-          scanResult.textContent = `✅ Collo ${result.collarNum} / ${orderData.total} registrato`;
+          const miss=[];for(let i=1;i<=od.total;i++)if(!od.scanned.has(i)&&!od.nd?.has(i))miss.push(i);
+          inc.push([cn,on,od.total,sc,ndN,ndStr,miss.length,miss.join(', '),od.desc]);
         }
-      } else {
-        scanResult.className = 'scan-result ok';
-        scanResult.textContent = `✅ Ordine ${result.orderNum} riconosciuto`;
+      }
+    }
+    for(const[on,pd] of Object.entries(S.paused)){
+      const od=S.clients[pd.clientName]?.orders[on];if(!od)continue;
+      const ndList=[...(od.nd||[])].sort((a,b)=>a-b);
+      const ndN=ndList.length;
+      const ndStr=ndList.join(', ');
+      const miss=pd.missing.filter(x=>!od.nd?.has(x));
+      psd.push([on,pd.clientName,od.total,od.scanned.size,ndN,ndStr,miss.length,miss.join(', '),od.desc]);
+    }
+    if(comp.length===1)comp.push(['(nessun ordine completato)','','','','','','']);
+    if(inc.length===1)inc.push(['(nessun ordine incompleto)','','','','','','','','']);
+    if(psd.length===1)psd.push(['(nessun ordine in pausa)','','','','','','','','']);
+    const wsC=XLSX.utils.aoa_to_sheet(comp);
+    wsC['!cols']=[{wch:30},{wch:12},{wch:13},{wch:11},{wch:8},{wch:30},{wch:40}];
+    const wsI=XLSX.utils.aoa_to_sheet(inc);
+    wsI['!cols']=[{wch:30},{wch:12},{wch:13},{wch:11},{wch:8},{wch:30},{wch:12},{wch:40},{wch:40}];
+    const wsP=XLSX.utils.aoa_to_sheet(psd);
+    wsP['!cols']=[{wch:12},{wch:30},{wch:13},{wch:11},{wch:8},{wch:30},{wch:12},{wch:40},{wch:40}];
+    XLSX.utils.book_append_sheet(wb,wsC,'Completati');
+    XLSX.utils.book_append_sheet(wb,wsI,'Incompleti');
+    XLSX.utils.book_append_sheet(wb,wsP,'In Pausa');
+    XLSX.writeFile(wb,`report_carico_${dateStr}.xlsx`);
+    showToast('📥 Report scaricato!','ok');playBeep('ok');
+  }catch(e){showToast('❌ Errore report: '+e.message,'err');}
+}
+
+// ── EVENT LISTENERS ───────────────────────────────────
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('modalCollo').addEventListener('click',function(e){if(e.target===this)closeColloModal();});
+  document.getElementById('modalSpunta').addEventListener('click',function(e){if(e.target===this)closeSpunta();});
+  document.getElementById('modalRic').addEventListener('click',function(e){if(e.target===this)closeRic();});
+  document.getElementById('ricInput').addEventListener('keydown',function(e){if(e.key==='Enter'){const v=this.value.trim();if(v)riconosciPacco(v);}});
+  document.getElementById('ricInput').addEventListener('input',function(){
+    const v=this.value.trim();if(v.length>=4)setTimeout(()=>{if(this.value.trim()===v)riconosciPacco(v);},120);
+  });
+});
+
+// ── INIT ──────────────────────────────────────────────
+loadPiano();
+(function(){
+  const savedAt=loadState();
+  if(savedAt){
+    const nc=Object.keys(S.clients).length;
+    const no=Object.values(S.clients).reduce((a,c)=>a+Object.keys(c.orders).length,0);
+    document.getElementById('topSub').textContent=`${nc} clienti · ${no} ordini · ${totColli()} colli`;
+    renderAll();populateSelects();updateSessionUI();updateReportStats();updateSaveInfo();
+    restoreSyncSession();
+  const banner=document.getElementById('restoreBanner');
+    const date=typeof savedAt==='string'?new Date(savedAt).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'';
+    document.getElementById('restoreMsg').textContent=`✅ Progressi ripristinati${date?' ('+date+')':''}`;
+    banner.classList.add('show');setTimeout(()=>banner.classList.remove('show'),4000);
+  }
+})();
+
+
+// ── CAMERA ────────────────────────────────────────────
+let codeReader=null,camStream=null,facingMode='environment',camCooldown=false;
+let allDevices=[],deviceIndex=0,cooldownTimer=null,cooldownInterval=null;
+let torchOn=false,torchTrack=null;
+const COOLDOWN_MS=2000;
+
+async function startCamera(videoId, onResult, context='scan'){
+  videoId = videoId||'camVideo';
+  const isRic = context==='ric';
+  const sbar  = isRic ? document.getElementById('ricCamSbar') : document.getElementById('camSbar');
+  const btnStart = isRic ? document.getElementById('btnRicCamStart') : document.getElementById('btnCamStart');
+  const btnStop  = isRic ? document.getElementById('btnRicCamStop')  : document.getElementById('btnCamStop');
+  const btnFlip  = isRic ? document.getElementById('btnRicCamFlip')  : document.getElementById('btnCamFlip');
+  const btnTorch = isRic ? document.getElementById('btnRicCamTorch') : document.getElementById('btnCamTorch');
+  const camLine  = isRic ? null : document.getElementById('camLine');
+
+  if(sbar){sbar.textContent='Avvio fotocamera...';sbar.className=(isRic?'ric-cam-sbar':'cam-sbar')+' s';}
+  if(btnStart) btnStart.style.display='none';
+  torchOn=false;if(btnTorch)btnTorch.textContent='🔦';
+
+  try{
+    if(typeof ZXing==='undefined'){
+      if(sbar){sbar.textContent='Libreria non caricata.';sbar.className=(isRic?'ric-cam-sbar':'cam-sbar')+' e';}
+      if(btnStart)btnStart.style.display='block';return;
+    }
+    if(!isRic) stopCamera(true);
+    else stopRicCamera(true);
+
+    const hints=new Map();
+    const fmts=[ZXing.BarcodeFormat.QR_CODE,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,
+      ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.DATA_MATRIX,
+      ZXing.BarcodeFormat.PDF_417,ZXing.BarcodeFormat.ITF,ZXing.BarcodeFormat.AZTEC];
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,fmts);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+    const reader=new ZXing.BrowserMultiFormatReader(hints,200);
+    if(isRic) codeReaderRic=reader; else codeReader=reader;
+
+    // Permission check
+    try{
+      const ps=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facingMode}}});
+      ps.getTracks().forEach(t=>t.stop());
+    }catch(pe){
+      if(pe.name==='NotAllowedError'||pe.name==='PermissionDeniedError'){
+        if(sbar){sbar.textContent='⛔ Permesso negato.';sbar.className=(isRic?'ric-cam-sbar':'cam-sbar')+' e';}
+        if(btnStart)btnStart.style.display='block';return;
       }
     }
 
-    // Termina sessione
-    document.getElementById('endSessionBtn').addEventListener('click', () => {
-      if (confirm("Vuoi terminare la sessione corrente?")) {
-        document.getElementById('scanSection').classList.add('hidden');
-        document.getElementById('clientSection').classList.remove('hidden');
-        scanResult.textContent = '';
+    let devices=[];
+    try{devices=await ZXing.BrowserMultiFormatReader.listVideoInputDevices();}catch(e){}
+    allDevices=devices;
+    let deviceId=undefined;
+    if(devices.length>0){
+      if(facingMode==='environment'){
+        const back=devices.find(d=>{const l=d.label.toLowerCase();return(l.includes('back')||l.includes('rear'))&&!l.includes('wide')&&!l.includes('ultra')&&!l.includes('tele')&&!l.includes('macro');})||
+          devices.find(d=>{const l=d.label.toLowerCase();return l.includes('back')||l.includes('rear')||l.includes('environment');});
+        if(back)deviceId=back.deviceId;
+        if(!deviceId)deviceId=devices[0].deviceId;
+      } else {
+        const front=devices.find(d=>{const l=d.label.toLowerCase();return l.includes('front')||l.includes('user')||l.includes('selfie');});
+        if(front)deviceId=front.deviceId;
+        if(!deviceId&&devices.length>1)deviceId=devices[devices.length-1].deviceId;
       }
-    });
+      if(devices.length>1){
+        if(btnFlip)btnFlip.style.display='block';
+        deviceIndex=devices.findIndex(d=>d.deviceId===deviceId);if(deviceIndex<0)deviceIndex=0;
+      }
+    }
+    if(btnStop)btnStop.style.display='block';
+    if(camLine)camLine.style.animationPlayState='running';
+    if(sbar){sbar.textContent='🔍 Inquadra il codice...';sbar.className=(isRic?'ric-cam-sbar':'cam-sbar')+' s';}
 
-  </script>
+    const video=document.getElementById(videoId);
+    const cb=(res,err)=>{
+      if(res&&!camCooldown){
+        if(onResult) onResult(res.getText());
+        startCooldown();
+      }
+    };
+    if(deviceId) await reader.decodeFromVideoDevice(deviceId,video,cb);
+    else await reader.decodeFromConstraints({video:{facingMode:{ideal:facingMode},width:{ideal:1920},height:{ideal:1080}}},video,cb);
+
+    const stream=video.srcObject;
+    if(isRic) camStreamRic=stream; else camStream=stream;
+    // Salva track per torch
+    torchTrack=stream?.getVideoTracks()[0]||null;
+    if(btnTorch){
+      // Mostra torch solo se supportato
+      const caps=torchTrack?.getCapabilities?.();
+      btnTorch.style.display=(caps&&caps.torch)?'block':'none';
+    }
+  }catch(err){
+    let msg='📷 Errore fotocamera';
+    if(err.name==='NotAllowedError')msg='⛔ Permesso negato.';
+    else if(err.name==='NotFoundError')msg='📷 Nessuna fotocamera trovata.';
+    else if(err.name==='NotReadableError')msg='📷 Fotocamera occupata da altra app.';
+    else msg=`📷 ${err.name}`;
+    if(sbar){sbar.textContent=msg;sbar.className=(isRic?'ric-cam-sbar':'cam-sbar')+' e';}
+    if(btnStart)btnStart.style.display='block';
+    if(btnStop)btnStop.style.display='none';
+    if(btnFlip)btnFlip.style.display='none';
+  }
+}
+
+function stopCamera(silent=false){
+  if(codeReader){try{codeReader.reset();}catch(e){}codeReader=null;}
+  if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+  const video=document.getElementById('camVideo');
+  if(video&&video.srcObject){try{video.srcObject.getTracks().forEach(t=>t.stop());}catch(e){}video.srcObject=null;}
+  if(!silent){
+    const bs=document.getElementById('btnCamStart'),bp=document.getElementById('btnCamStop'),bf=document.getElementById('btnCamFlip'),bt=document.getElementById('btnCamTorch');
+    if(bs)bs.style.display='block';if(bp)bp.style.display='none';if(bf)bf.style.display='none';if(bt)bt.style.display='none';
+    const sb=document.getElementById('camSbar');if(sb){sb.textContent='Fotocamera spenta.';sb.className='cam-sbar s';}
+    const cl=document.getElementById('camLine');if(cl)cl.style.animationPlayState='paused';
+  }
+  torchOn=false;torchTrack=null;
+  camCooldown=false;clearTimeout(cooldownTimer);clearInterval(cooldownInterval);
+}
+
+let codeReaderRic=null,camStreamRic=null;
+function stopRicCamera(silent=false){
+  if(codeReaderRic){try{codeReaderRic.reset();}catch(e){}codeReaderRic=null;}
+  if(camStreamRic){camStreamRic.getTracks().forEach(t=>t.stop());camStreamRic=null;}
+  const video=document.getElementById('ricCamVideo');
+  if(video&&video.srcObject){try{video.srcObject.getTracks().forEach(t=>t.stop());}catch(e){}video.srcObject=null;}
+  if(!silent){
+    const bs=document.getElementById('btnRicCamStart'),bp=document.getElementById('btnRicCamStop'),bf=document.getElementById('btnRicCamFlip'),bt=document.getElementById('btnRicCamTorch');
+    if(bs)bs.style.display='block';if(bp)bp.style.display='none';if(bf)bf.style.display='none';if(bt)bt.style.display='none';
+    const sb=document.getElementById('ricCamSbar');if(sb){sb.textContent='Fotocamera spenta.';sb.className='ric-cam-sbar s';}
+  }
+}
+
+async function flipCamera(){
+  if(allDevices.length>1){
+    deviceIndex=(deviceIndex+1)%allDevices.length;
+    const nd=allDevices[deviceIndex];
+    const sbar=document.getElementById('camSbar');if(sbar){sbar.textContent='Cambio fotocamera...';}
+    stopCamera(true);await new Promise(r=>setTimeout(r,300));
+    const hints=new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.QR_CODE,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.DATA_MATRIX,ZXing.BarcodeFormat.PDF_417,ZXing.BarcodeFormat.ITF]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+    codeReader=new ZXing.BrowserMultiFormatReader(hints,200);
+    const video=document.getElementById('camVideo');
+    const bs=document.getElementById('btnCamStop'),bf=document.getElementById('btnCamFlip'),cl=document.getElementById('camLine');
+    if(bs)bs.style.display='block';if(bf)bf.style.display='block';if(cl)cl.style.animationPlayState='running';
+    torchOn=false;const bt=document.getElementById('btnCamTorch');if(bt)bt.textContent='🔦';
+    try{
+      await codeReader.decodeFromVideoDevice(nd.deviceId,video,(res,err)=>{if(res&&!camCooldown){handleCamScan(res.getText());startCooldown();}});
+      camStream=video.srcObject;
+      torchTrack=camStream?.getVideoTracks()[0]||null;
+      const caps=torchTrack?.getCapabilities?.();
+      if(bt)bt.style.display=(caps&&caps.torch)?'block':'none';
+      if(sbar){sbar.textContent='🔍 Inquadra il codice...';sbar.className='cam-sbar s';}
+    }catch(e){if(sbar){sbar.textContent='Errore: '+e.message;sbar.className='cam-sbar e';}}
+  } else {
+    facingMode=(facingMode==='environment')?'user':'environment';
+    stopCamera(true);
+    await startCamera('camVideo', handleCamScan, 'scan');
+  }
+}
+
+async function toggleTorch(){
+  if(!torchTrack)return;
+  try{
+    torchOn=!torchOn;
+    await torchTrack.applyConstraints({advanced:[{torch:torchOn}]});
+    const bt=document.getElementById('btnCamTorch');
+    if(bt)bt.textContent=torchOn?'💡':'🔦';
+  }catch(e){showToast('Flash non supportato','err');torchOn=false;}
+}
+
+function handleCamScan(raw){
+  const sbar=document.getElementById('camSbar');
+  const flash=document.getElementById('camFlash');
+  if(sbar)sbar.textContent='📦 Letto: '+raw;
+  if(flash){flash.className='cam-flash';void flash.offsetWidth;}
+  const ok=processScan(raw,'cam');
+  if(flash)flash.classList.add(ok!==false?'ok':'err');
+  if(sbar)sbar.className=ok!==false?'cam-sbar f':'cam-sbar e';
+  setTimeout(()=>{if(flash)flash.className='cam-flash';},500);
+}
+
+function handleRicCamScan(raw){
+  const sbar=document.getElementById('ricCamSbar');
+  if(sbar){sbar.textContent='📦 Letto: '+raw;sbar.className='ric-cam-sbar f';}
+  stopRicCamera();
+  // Mostra il risultato nel campo input e triggera riconoscimento
+  document.getElementById('ricInput').value=raw;
+  riconosciPacco(raw);
+  // Nascondi la sezione camera nel modal
+  document.getElementById('ricCamSection').style.display='none';
+}
+
+function startCooldown(){
+  camCooldown=true;
+  const bar=document.getElementById('camCd');
+  let pct=100;if(bar)bar.style.width='100%';
+  clearInterval(cooldownInterval);
+  cooldownInterval=setInterval(()=>{
+    pct-=(100/(COOLDOWN_MS/50));
+    if(bar)bar.style.width=Math.max(0,pct)+'%';
+    if(pct<=0){clearInterval(cooldownInterval);if(bar)bar.style.width='0%';camCooldown=false;}
+  },50);
+  clearTimeout(cooldownTimer);cooldownTimer=setTimeout(()=>{camCooldown=false;},COOLDOWN_MS);
+}
+
+// Keep scanner focused
+setInterval(()=>{
+  const si=document.getElementById('scanInput');
+  const onScan=document.getElementById('page-scan').classList.contains('active');
+  const scanMode=document.getElementById('imode-scanner').classList.contains('active');
+  if(onScan&&scanMode&&si&&document.activeElement!==si&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='BUTTON'&&document.activeElement.tagName!=='SELECT')
+    si.focus();
+},1500);
+
+
+
+// ══ FIREBASE SYNC ══════════════════════════════════════════════════════════
+
+const FB_CONFIG = {
+  apiKey: "AIzaSyDa5ni9qtsDh3kIJG5iR3xdqwjDK-5uGiI",
+  authDomain: "scanner-carico-ec02a.firebaseapp.com",
+  databaseURL: "https://scanner-carico-ec02a-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "scanner-carico-ec02a",
+  storageBucket: "scanner-carico-ec02a.firebasestorage.app",
+  messagingSenderId: "874738808988",
+  appId: "1:874738808988:web:1498f9ecb563c59f455559"
+};
+
+let fbApp = null, fbDb = null;
+let syncSessionId = null;   // codice 6 cifre
+let syncListener = null;    // riferimento al listener Firebase
+let syncPushTimer = null;   // throttle push
+let syncIsHost = false;     // true se questo device ha creato la sessione
+let syncIgnoreNext = false; // evita loop: push locale → listener → re-push
+
+function fbInit() {
+  if (fbApp) return true;
+  try {
+    // Evita "App already exists" su ricaricamento pagina
+    fbApp = firebase.apps.length
+      ? firebase.app()
+      : firebase.initializeApp(FB_CONFIG);
+    fbDb = firebase.database(fbApp);
+    return true;
+  } catch(e) {
+    syncLog('❌ Errore init Firebase: ' + e.message, 'err');
+    return false;
+  }
+}
+
+// ── CREA sessione ────────────────────────────────────────────────────────────
+function syncCreate() {
+  if (!fbInit()) return;
+  if (syncSessionId) { syncLog('⚠️ Già connesso. Disconnettiti prima.', 'err'); return; }
+  if (!S.clients || !Object.keys(S.clients).length) { showToast('⚠️ Carica prima la lista Excel', 'err'); return; }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  syncSessionId = code;
+  syncIsHost = true;
+
+  // Salva stato su Firebase
+  const ref = fbDb.ref('sessions/' + code);
+  ref.set({ state: serializeS(), createdAt: Date.now(), host: true })
+    .then(() => {
+      syncLog('✅ Sessione creata: ' + code, 'ok');
+      setSyncUI('connected');
+      showToast('📡 Sessione ' + code + ' creata', 'ok');
+      showSyncCode(code);
+      startSyncListener(code);
+      saveSyncSession(code, true);
+      // Auto-cancella sessione Firebase dopo 12 ore
+      ref.child('createdAt').once('value').then(() => {
+        setTimeout(() => { if (syncSessionId === code) syncLeave(); }, 12 * 3600 * 1000);
+      });
+    })
+    .catch(e => { syncLog('❌ Errore creazione: ' + e.message, 'err'); syncSessionId = null; });
+}
+
+// ── UNISCITI a sessione ──────────────────────────────────────────────────────
+function syncJoin() {
+  if (!fbInit()) return;
+  const code = document.getElementById('syncJoinCode').value.trim();
+  if (!/^\d{6}$/.test(code)) { showToast('❌ Inserisci un codice di 6 cifre', 'err'); return; }
+  if (syncSessionId) { syncLog('⚠️ Già connesso. Disconnettiti prima.', 'err'); return; }
+
+  syncLog('⏳ Connessione alla sessione ' + code + '...', 'info');
+  setSyncUI('syncing');
+
+  fbDb.ref('sessions/' + code + '/state').once('value')
+    .then(snap => {
+      const data = snap.val();
+      if (!data) { syncLog('❌ Sessione non trovata: ' + code, 'err'); setSyncUI('disconnected'); return; }
+      // Merge dello stato remoto
+      deserializeS(data);
+      renderAll(); populateSelects(); updateSessionUI(); updateReportStats();
+      syncSessionId = code;
+      syncIsHost = false;
+      setSyncUI('connected');
+      syncLog('✅ Connesso alla sessione ' + code, 'ok');
+      showToast('🔗 Connesso alla sessione ' + code, 'ok');
+      startSyncListener(code);
+      saveSyncSession(code, false);
+      saveState();
+    })
+    .catch(e => { syncLog('❌ Errore connessione: ' + e.message, 'err'); setSyncUI('disconnected'); });
+}
+
+// ── DISCONNETTI ──────────────────────────────────────────────────────────────
+function syncLeave() {
+  if (syncListener) { syncListener.off(); syncListener = null; }
+  // Se host, cancella sessione da Firebase
+  if (syncIsHost && syncSessionId && fbDb) {
+    fbDb.ref('sessions/' + syncSessionId).remove().catch(() => {});
+  }
+  syncSessionId = null;
+  syncIsHost = false;
+  clearSyncSession();
+  setSyncUI('disconnected');
+  hideSyncCode();
+  syncLog('🔌 Disconnesso', 'info');
+  showToast('🔌 Sync disconnesso', '');
+}
+
+// ── PUSH stato verso Firebase (throttled 1s) ─────────────────────────────────
+function syncPush() {
+  if (!syncSessionId || !fbDb) return;
+  clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(() => {
+    setSyncUI('syncing');
+    syncIgnoreNext = true;
+    fbDb.ref('sessions/' + syncSessionId + '/state')
+      .set(serializeS())
+      .then(() => setSyncUI('connected'))
+      .catch(e => { syncLog('⚠️ Errore push: ' + e.message, 'err'); setSyncUI('connected'); });
+  }, 1000);
+}
+
+// ── LISTENER aggiornamenti remoti ────────────────────────────────────────────
+function startSyncListener(code) {
+  if (syncListener) syncListener.off();
+  const ref = fbDb.ref('sessions/' + code + '/state');
+  syncListener = ref;
+  ref.on('value', snap => {
+    if (syncIgnoreNext) { syncIgnoreNext = false; return; }
+    const data = snap.val();
+    if (!data) return;
+    deserializeS(data);
+    renderAll(); populateSelects(); updateSessionUI(); updateReportStats(); saveState();
+    syncLog('🔄 Dati aggiornati da altro dispositivo', 'info');
+    showToast('🔄 Sync ricevuto', 'ok');
+  });
+}
+
+// ── SERIALIZZA / DESERIALIZZA stato ─────────────────────────────────────────
+function serializeS() {
+  const out = { clients: {}, paused: S.paused, filter: S.filter,
+    sess: { active: SESS.active, client: SESS.client, order: SESS.order } };
+  for (const [cn, cd] of Object.entries(S.clients)) {
+    out.clients[cn] = { orders: {} };
+    for (const [on, od] of Object.entries(cd.orders))
+      out.clients[cn].orders[on] = { total: od.total, scanned: [...od.scanned], nd: [...(od.nd||[])], desc: od.desc };
+  }
+  return out;
+}
+function deserializeS(data) {
+  if (!data || !data.clients) return;
+  S.clients = {};
+  for (const [cn, cd] of Object.entries(data.clients)) {
+    S.clients[cn] = { orders: {} };
+    for (const [on, od] of Object.entries(cd.orders))
+      S.clients[cn].orders[on] = { total: od.total, scanned: new Set(od.scanned || []), nd: new Set(od.nd || []), desc: od.desc || '' };
+  }
+  S.paused = data.paused || {};
+  S.filter  = data.filter  || 'all';
+  if (data.sess?.active) {
+    SESS.active = data.sess.active;
+    SESS.client = data.sess.client;
+    SESS.order  = data.sess.order;
+  }
+}
+
+// ── UI SYNC ──────────────────────────────────────────────────────────────────
+function setSyncUI(state) {
+  const dot   = document.getElementById('syncDot');
+  const dot2  = document.getElementById('syncDot2');
+  const bar   = document.getElementById('syncStatusBar');
+  const txt   = document.getElementById('syncStatusTxt');
+  const leaveS = document.getElementById('syncLeaveSection');
+  const createS = document.getElementById('syncCreateSection');
+  const joinS   = document.getElementById('syncJoinSection');
+
+  [dot, dot2].forEach(d => { if (d) { d.className = 'sync-dot'; } });
+  if (bar) bar.className = 'sync-status-bar';
+
+  if (state === 'connected') {
+    [dot, dot2].forEach(d => { if (d) d.classList.add('connected'); });
+    if (bar) bar.classList.add('connected');
+    if (txt) txt.textContent = '🟢 Connesso · sessione ' + (syncSessionId || '');
+    if (leaveS)  leaveS.style.display  = 'block';
+    if (createS) { const b=createS.querySelector('button'); if(b) b.disabled = true; }
+    if (joinS)   joinS.style.display   = 'none';
+  } else if (state === 'syncing') {
+    [dot, dot2].forEach(d => { if (d) d.classList.add('syncing'); });
+    if (bar) bar.classList.add('syncing');
+    if (txt) txt.textContent = '🔄 Sincronizzazione...';
+  } else {
+    // disconnected
+    if (txt) txt.textContent = 'Non connesso';
+    if (leaveS)  leaveS.style.display  = 'none';
+    if (createS) { const b=createS.querySelector('button'); if(b) b.disabled = false; }
+    if (joinS)   joinS.style.display   = 'block';
+  }
+}
+
+function showSyncCode(code) {
+  const disp = document.getElementById('syncCodeDisplay');
+  const big  = document.getElementById('syncCodeBig');
+  if (!disp || !big) return;
+  big.textContent = code;
+  disp.style.display = 'block';
+  // QR code
+  const qrBox = document.getElementById('qrBox');
+  if (qrBox && typeof QRCode !== 'undefined') {
+    qrBox.innerHTML = '';
+    qrBox.style.display = 'block';
+    new QRCode(qrBox, { text: code, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M });
+  }
+}
+function hideSyncCode() {
+  const disp = document.getElementById('syncCodeDisplay');
+  const qrBox = document.getElementById('qrBox');
+  if (disp) disp.style.display = 'none';
+  if (qrBox) { qrBox.style.display = 'none'; qrBox.innerHTML = ''; }
+  const input = document.getElementById('syncJoinCode');
+  if (input) input.value = '';
+}
+function syncLog(msg, cls) {
+  const el = document.getElementById('syncLog');
+  if (!el) return;
+  const now = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const span = document.createElement('div');
+  span.innerHTML = `<span class="sl-${cls||'info'}">[${now}] ${msg}</span>`;
+  el.insertBefore(span, el.firstChild);
+  // Tieni solo ultime 10 righe
+  while (el.children.length > 10) el.removeChild(el.lastChild);
+}
+
+// ── Sessione sync persistita in localStorage ─────────────────────────────────
+function saveSyncSession(code, isHost) {
+  try { localStorage.setItem(LS_SYNC, JSON.stringify({ code, isHost })); } catch(e) {}
+}
+function clearSyncSession() {
+  try { localStorage.removeItem(LS_SYNC); } catch(e) {}
+}
+function restoreSyncSession() {
+  try {
+    const raw = localStorage.getItem(LS_SYNC);
+    if (!raw) return;
+    const { code, isHost } = JSON.parse(raw);
+    if (!code || !/^\d{6}$/.test(code)) return;
+    if (!fbInit()) return;
+    // NON impostare syncSessionId prima — aspetta conferma da Firebase
+    setSyncUI('syncing');
+    // Verifica che la sessione esista ancora
+    fbDb.ref('sessions/' + code + '/state').once('value')
+      .then(snap => {
+        if (!snap.val()) {
+          // Sessione scaduta o inesistente — non bloccare
+          clearSyncSession(); setSyncUI('disconnected');
+          syncLog('ℹ️ Sessione precedente scaduta', 'info');
+          return;
+        }
+        // Sessione confermata su Firebase — ora imposta l'ID
+        syncSessionId = code;
+        syncIsHost    = isHost;
+        if (isHost) {
+          // Host: ripristina e ricomincia ad ascoltare
+          setSyncUI('connected');
+          showSyncCode(code);
+          startSyncListener(code);
+          syncLog('✅ Sessione host ripristinata: ' + code, 'ok');
+        } else {
+          // Client: scarica stato aggiornato
+          deserializeS(snap.val());
+          renderAll(); populateSelects(); updateSessionUI(); saveState();
+          setSyncUI('connected');
+          startSyncListener(code);
+          syncLog('✅ Sessione client ripristinata: ' + code, 'ok');
+        }
+      })
+      .catch(e => {
+        clearSyncSession(); setSyncUI('disconnected');
+        syncLog('⚠️ Errore ripristino sessione: ' + e.message, 'err');
+      });
+  } catch(e) {}
+}
+
+// ── Intercetta saveState per fare anche syncPush ─────────────────────────────
+const _origSaveState = saveState;
+saveState = function() {
+  _origSaveState();
+  if (syncSessionId) syncPush();
+};
+
+
+window.addEventListener('beforeunload',()=>stopCamera());
+</script>
+
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js')
+      .then(() => console.log('SW registrato'))
+      .catch(e => console.log('SW errore:', e));
+  });
+}
+</script>
 </body>
 </html>
